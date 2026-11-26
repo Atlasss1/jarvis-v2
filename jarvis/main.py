@@ -3,6 +3,7 @@
     python -m jarvis            # voice: keeps listening after each reply; any key switches to typing
     python -m jarvis --wake     # same, but each request starts with "Hey Jarvis"
     python -m jarvis --text     # type instead of talk (replies still spoken; add --mute to silence)
+    python -m jarvis --hud      # also open the full-screen dashboard in your browser
 """
 from __future__ import annotations
 
@@ -10,6 +11,7 @@ import argparse
 import fcntl
 import os
 import select
+import subprocess
 import sys
 import termios
 import tty
@@ -31,9 +33,11 @@ from claude_agent_sdk import CLINotFoundError  # noqa: E402
 
 from . import tools  # noqa: E402
 from .brain import Brain, NotSignedIn  # noqa: E402
+from .hud import bus  # noqa: E402
 from .voice import Mouth, chime  # noqa: E402
 
 DIM, CYAN, YELLOW, RESET = "\033[2m", "\033[36m", "\033[33m", "\033[0m"
+REFRESH = {"add_reminder": "reminders", "create_event": "calendar", "spotify": "music"}
 QUIT = {"quit", "exit", "goodbye", "goodbye jarvis", "shut down", "that's all"}
 
 
@@ -45,6 +49,8 @@ def main() -> None:
     ap.add_argument("--voice", default=os.getenv("JARVIS_VOICE", "Daniel"), help="macOS voice (see `say -v '?'`)")
     ap.add_argument("--whisper", default=os.getenv("JARVIS_WHISPER", "base.en"), help="tiny.en/base.en/small.en")
     ap.add_argument("--login", action="store_true", help="sign in with your Claude subscription")
+    ap.add_argument("--hud", action="store_true", help="open the dashboard in your browser")
+    ap.add_argument("--hud-port", type=int, default=int(os.getenv("JARVIS_HUD_PORT", "8765")))
     args = ap.parse_args()
 
     if args.login:
@@ -52,6 +58,13 @@ def main() -> None:
         cli = Path(claude_agent_sdk.__file__).parent / "_bundled" / "claude"
         env = {k: v for k, v in os.environ.items() if k not in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN")}
         os.execve(str(cli), [str(cli), "auth", "login", "--claudeai"], env)
+
+    if args.hud:
+        from .hud import panels, server
+        url = server.start(args.hud_port)
+        panels.start()
+        subprocess.run(["open", url], check=False)
+        print(f"{DIM}HUD at {url}{RESET}")
 
     mouth = Mouth(voice=args.voice, enabled=not args.mute)
     ears = None
@@ -61,13 +74,20 @@ def main() -> None:
         if args.wake:
             ears.enable_wake_word()
 
+    def on_tool(name: str, a: dict) -> None:
+        print(f"{DIM}  ↳ {name} {a}{RESET}")
+        bus.tool(name, a)
+        if args.hud and name in REFRESH:
+            from .hud import panels
+            panels.refresh(REFRESH[name])
+
     def confirm(question: str) -> bool:
         print(f"\n{YELLOW}⚠  {question}{RESET}")
         mouth.say("I need your approval in the terminal.")
         return input(f"{YELLOW}Approve? [y/N] {RESET}").strip().lower() in {"y", "yes"}
 
     tools.set_confirm(confirm)
-    brain = Brain(on_tool=lambda name, a: print(f"{DIM}  ↳ {name} {a}{RESET}"))
+    brain = Brain(on_tool=on_tool)
 
     print(f"{CYAN}JARVIS online.{RESET} " + (
         "Type a request." if args.text else
@@ -83,8 +103,9 @@ def main() -> None:
             break
         if not heard:
             continue
-        if not inp.typing:
-            print(f"{DIM}you:{RESET} {heard}")
+        if inp.source != "keyboard":
+            print(f"{DIM}you{' (hud)' if inp.source == 'hud' else ''}:{RESET} {heard}")
+        bus.message("user", heard)
         cmd = heard.lower().strip(" .!?")
         if cmd in QUIT:
             break
@@ -93,6 +114,7 @@ def main() -> None:
             print(f"{DIM}(conversation cleared){RESET}")
             continue
 
+        bus.set_state("thinking")
         try:
             reply = brain.ask(heard)
         except NotSignedIn:
@@ -109,7 +131,9 @@ def main() -> None:
             reply = "Something went wrong reaching Claude. Details are in the terminal."
             brain.reset()
         print(f"{CYAN}jarvis:{RESET} {reply}\n")
+        bus.message("jarvis", reply)
         mouth.say(reply)
+        bus.set_state("idle")
 
     brain.close()
     print(f"{CYAN}Goodbye.{RESET}")
@@ -149,10 +173,18 @@ class Input:
         self.typing = ears is None
         self.prefill = ""
         self.fresh = True  # chime and show the hint when (re)starting to listen
+        self.source = "voice"
 
     def get(self) -> str:
+        cmd = bus.next_command()
+        if cmd:
+            self.source = "hud"
+            return cmd
         if not self.typing:
+            self.source = "voice"
             return self._listen()
+        self.source = "keyboard"
+        bus.set_state("typing")
         text = self._type()
         if text or self.ears is None:
             return text
@@ -180,25 +212,36 @@ class Input:
 
     def _listen(self) -> str:
         hint = f"{DIM}(press any key to type instead){RESET}"
+        stop = lambda: keys.pressed() or bus.has_command()  # noqa: E731
         with KeyWatch() as keys:
             if self.args.wake:
+                bus.set_state("waiting")
                 if self.fresh:
                     print(f'{DIM}waiting for "Hey Jarvis"…{RESET} {hint}', flush=True)
-                if not self.ears.wait_for_wake_word(stop=keys.pressed):
-                    return self._switch_to_typing(keys.key)
+                if not self.ears.wait_for_wake_word(stop=stop):
+                    return self._stopped(keys.key)
                 chime()
                 print(f"{DIM}listening…{RESET}", flush=True)
-                audio = self.ears.record(start_timeout=6, stop=keys.pressed)
+                bus.set_state("listening")
+                audio = self.ears.record(start_timeout=6, stop=stop)
             else:
+                bus.set_state("listening")
                 if self.fresh:
                     chime()
                     print(f"{DIM}listening…{RESET} {hint}", flush=True)
-                audio = self.ears.record(stop=keys.pressed)
+                audio = self.ears.record(stop=stop)
         if audio is None:
-            return self._switch_to_typing(keys.key)
+            return self._stopped(keys.key)
+        bus.set_state("transcribing")
         text = self.ears.transcribe(audio)
         self.fresh = bool(text)  # after background noise, keep listening quietly
         return text
+
+    def _stopped(self, key: str) -> str:
+        if bus.has_command():  # a command typed into the HUD interrupted listening
+            self.fresh = True
+            return ""
+        return self._switch_to_typing(key)
 
     def _switch_to_typing(self, key: str) -> str:
         self.typing = True

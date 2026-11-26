@@ -1,0 +1,102 @@
+"""Tiny local web server for the HUD: serves the page, streams events (SSE), accepts typed commands.
+
+Only listens on 127.0.0.1. Requests must carry the per-run token baked into the page and a localhost
+Host header, so other websites you visit can't read the HUD or send Jarvis commands.
+"""
+from __future__ import annotations
+
+import json
+import queue
+import secrets
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+from .bus import bus
+
+STATIC = Path(__file__).parent / "static"
+TOKEN = secrets.token_urlsafe(24)
+TYPES = {".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8",
+         ".js": "text/javascript; charset=utf-8", ".svg": "image/svg+xml"}
+
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = "JarvisHUD"
+
+    def log_message(self, *args):  # keep the terminal clean
+        pass
+
+    def _host_ok(self) -> bool:
+        host = (self.headers.get("Host") or "").split(":")[0]
+        return host in ("127.0.0.1", "localhost")
+
+    def _token_ok(self, given: str) -> bool:
+        return secrets.compare_digest(given or "", TOKEN)
+
+    def _send(self, code: int, body: bytes = b"", ctype: str = "text/plain; charset=utf-8") -> None:
+        self.send_response(code)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        if not self._host_ok():
+            return self._send(403, b"forbidden")
+        path = self.path.split("?")[0]
+        if path == "/events":
+            return self._events()
+        name = "index.html" if path in ("/", "") else path.lstrip("/")
+        file = (STATIC / name).resolve()
+        if STATIC.resolve() not in file.parents or not file.is_file():
+            return self._send(404, b"not found")
+        body = file.read_bytes()
+        if file.name == "index.html":
+            body = body.replace(b"{{TOKEN}}", TOKEN.encode())
+        self._send(200, body, TYPES.get(file.suffix, "application/octet-stream"))
+
+    def _events(self):
+        query = dict(p.split("=", 1) for p in self.path.partition("?")[2].split("&") if "=" in p)
+        if not self._token_ok(query.get("token", "")):
+            return self._send(403, b"forbidden")
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        q = bus.subscribe()
+        try:
+            while True:
+                try:
+                    ev = q.get(timeout=15)
+                    data = json.dumps(ev, default=str)
+                    self.wfile.write(f"data: {data}\n\n".encode())
+                except queue.Empty:
+                    self.wfile.write(b": ping\n\n")
+                self.wfile.flush()
+        except (BrokenPipeError, ConnectionResetError, OSError):
+            pass
+        finally:
+            bus.unsubscribe(q)
+
+    def do_POST(self):
+        if not self._host_ok() or not self._token_ok(self.headers.get("X-Jarvis-Token", "")):
+            return self._send(403, b"forbidden")
+        if self.path != "/api/command":
+            return self._send(404, b"not found")
+        try:
+            length = min(int(self.headers.get("Content-Length", 0)), 10_000)
+            text = str(json.loads(self.rfile.read(length)).get("text", "")).strip()
+        except (ValueError, AttributeError):
+            return self._send(400, b"bad request")
+        if text:
+            bus.commands.put(text)
+        self._send(204)
+
+
+def start(port: int = 8765) -> str:
+    srv = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    srv.daemon_threads = True
+    threading.Thread(target=srv.serve_forever, name="hud-server", daemon=True).start()
+    return f"http://localhost:{srv.server_address[1]}/"

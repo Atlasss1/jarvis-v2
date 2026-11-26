@@ -20,15 +20,26 @@ def _get(url: str) -> dict:
         return json.load(r)
 
 
+def geocode(location: str):
+    """Find a place. 'Cortez, Colorado' prefers a Cortez whose state/country matches 'Colorado'."""
+    name, _, region = (p.strip() for p in location.partition(","))
+    q = urllib.parse.urlencode({"name": name, "count": 10})
+    results = _get(f"https://geocoding-api.open-meteo.com/v1/search?{q}").get("results") or []
+    if region:
+        r = region.lower()
+        for g in results:
+            if r in (g.get("admin1", "") + " " + g.get("country", "") + " " + g.get("country_code", "")).lower():
+                return g
+    return results[0] if results else None
+
+
 @tool("Current weather and a 3-day forecast for a place.",
       {"location": {"type": "string", "description": "City name, e.g. 'Denver' or 'Paris, France'"},
        "units": {"type": "string", "enum": ["fahrenheit", "celsius"]}})
 def get_weather(location: str, units: str) -> str:
-    q = urllib.parse.urlencode({"name": location.split(",")[0], "count": 1})
-    geo = _get(f"https://geocoding-api.open-meteo.com/v1/search?{q}").get("results")
-    if not geo:
+    g = geocode(location)
+    if not g:
         return f"Couldn't find a place called {location}."
-    g = geo[0]
     params = urllib.parse.urlencode({
         "latitude": g["latitude"], "longitude": g["longitude"], "timezone": "auto",
         "temperature_unit": units, "wind_speed_unit": "mph" if units == "fahrenheit" else "kmh",

@@ -19,6 +19,7 @@ cp .env.example .env
 .venv/bin/python -m jarvis           # just talk; it keeps listening after each reply
 .venv/bin/python -m jarvis --wake    # same, but start each request with "Hey Jarvis"
 .venv/bin/python -m jarvis --text    # typing only, no microphone (add --mute for silence)
+.venv/bin/python -m jarvis --hud     # also open the full-screen dashboard (works with any mode)
 ```
 
 In voice mode Jarvis listens again on its own after every reply. **Press any key while it's listening** to turn listening off and type instead (the key you pressed becomes the first letter of your message). It stays in typing mode until you **press Enter on an empty line**, which turns listening back on.
@@ -26,6 +27,18 @@ In voice mode Jarvis listens again on its own after every reply. **Press any key
 Say "reset" to start a fresh conversation and "goodbye" to quit.
 
 On first run, macOS will ask your terminal for **Microphone** access, and later for **Automation** access (Calendar, Reminders, System Events) when Jarvis first uses those apps. Approve them in the dialogs or under System Settings › Privacy & Security.
+
+## Dashboard (`--hud`)
+
+`--hud` starts a small local web server and opens the dashboard in your browser. Press **F** (or the corner button) for full screen and **/** to jump to the command box.
+
+- **Center:** a reactor animation that changes with what Jarvis is doing (blue listening and reacting to your voice, amber thinking, green speaking), with the latest reply under it and a box to type commands.
+- **Left:** weather, today's calendar, reminders. **Right:** the conversation and a feed of the tools Jarvis uses.
+- **Bottom:** CPU, memory, disk and load; Spotify's now playing; NPR headlines.
+
+Weather uses `JARVIS_CITY` from `.env`, or else where you've told Jarvis you live. The first time the dashboard reads Calendar, Reminders or Spotify, macOS asks for permission. Commands typed into the dashboard run right away while Jarvis is listening; if you've switched to typing in the terminal, they wait until you send your next terminal message.
+
+The server only listens on your Mac, and each run uses a fresh secret key built into the page, so other websites can't read the dashboard or send Jarvis commands.
 
 ## What it can do
 
@@ -51,6 +64,9 @@ On first run, macOS will ask your terminal for **Microphone** access, and later 
 | `JARVIS_EFFORT` | `low` | `medium`/`high` think harder but answer slower |
 | `JARVIS_VOICE` | `Daniel` | any voice from `say -v '?'`; download nicer ones in System Settings › Accessibility › Spoken Content |
 | `JARVIS_WHISPER` | `base.en` | `tiny.en` is faster, `small.en` more accurate |
+| `JARVIS_CITY` | where you live, from memory | dashboard weather, e.g. `Cortez, Colorado` |
+| `JARVIS_UNITS` | `fahrenheit` | or `celsius` |
+| `JARVIS_HUD_PORT` | `8765` | |
 
 ## Layout
 
@@ -59,7 +75,8 @@ jarvis/
   main.py      loop: listen → think → speak
   voice.py     mic + silence detection, Whisper, `say`, wake word
   brain.py     Claude Agent SDK client, system prompt; tools served as an in-process MCP server
-  tools/       mac, info, memory, calendar, mail (each @tool registers itself)
+  tools/       mac, info, memory, calendar, mail, extras (each @tool registers itself)
+  hud/         event bus, local server, panel refreshers, static/index.html (the dashboard)
 ```
 
 To add a skill, write a function in `jarvis/tools/` with the `@tool(...)` decorator and import the module in `tools/__init__.py`.

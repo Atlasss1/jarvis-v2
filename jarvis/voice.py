@@ -11,6 +11,8 @@ from typing import Callable, Optional
 import numpy as np
 import sounddevice as sd
 
+from .hud import bus
+
 RATE = 16000
 BLOCK = 1280  # 80 ms, also the frame size openWakeWord expects
 
@@ -63,7 +65,9 @@ class Ears:
                 if not started and stop and stop():
                     return None
                 chunk = q.get()
-                loud = _rms(chunk) > threshold
+                level = _rms(chunk)
+                bus.level(level / (threshold * 6))
+                loud = level > threshold
                 if started:
                     frames.append(chunk)
                     quiet_for = 0.0 if loud else quiet_for + block_s
@@ -96,10 +100,14 @@ class Mouth:
         if not self.enabled or not text:
             return
         clean = re.sub(r"[*_`#>]|\[(.*?)\]\(.*?\)", r"\1", text)  # strip stray markdown
+        previous = bus.state
+        bus.set_state("speaking")
         try:
             subprocess.run(["say", "-v", self.voice, "-r", str(self.rate), clean], check=False)
         except KeyboardInterrupt:
             subprocess.run(["killall", "say"], capture_output=True)
+        finally:
+            bus.set_state(previous if previous != "speaking" else "idle")
 
 
 def chime() -> None:
