@@ -12,7 +12,7 @@ from .registry import as_str, osascript, tool
 def set_timer(minutes: float, label: str) -> str:
     secs = max(1, int(round(minutes * 60)))
     name = label or "Timer"
-    script = (f'display notification "{name} is done." with title "Jarvis" sound name "Glass"\n'
+    script = (f'display notification {as_str(name + " is done.")} with title "Jarvis" sound name "Glass"\n'
               f'say {as_str(name + " is done.")}')
     subprocess.Popen(["/bin/zsh", "-c", f"sleep {secs}; osascript -e {_q(script)}"],
                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
