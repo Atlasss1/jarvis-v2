@@ -1,0 +1,6 @@
+claude-agent-sdk>=0.2.189
+faster-whisper>=1.2
+sounddevice>=0.5
+numpy
+python-dotenv
+openwakeword>=0.6  # only needed for --wake

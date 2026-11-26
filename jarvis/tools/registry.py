@@ -1,0 +1,71 @@
+"""Tiny tool registry: each tool is a Python function plus a JSON schema for Claude."""
+from __future__ import annotations
+
+import json
+import subprocess
+from typing import Any, Callable, Dict, List, Optional
+
+_TOOLS: Dict[str, dict] = {}
+
+# Set by main.py so tools can ask the user before doing anything risky.
+_confirm: Callable[[str], bool] = lambda question: False
+
+
+def set_confirm(fn: Callable[[str], bool]) -> None:
+    global _confirm
+    _confirm = fn
+
+
+def confirm(question: str) -> bool:
+    return _confirm(question)
+
+
+def tool(description: str, params: Optional[Dict[str, dict]] = None, required: Optional[List[str]] = None):
+    """Register a function as a Claude tool."""
+    params = params or {}
+
+    def deco(fn: Callable[..., Any]):
+        _TOOLS[fn.__name__] = {
+            "fn": fn,
+            "schema": {
+                "name": fn.__name__,
+                "description": description,
+                "input_schema": {
+                    "type": "object",
+                    "properties": params,
+                    "required": required if required is not None else list(params),
+                    "additionalProperties": False,
+                },
+            },
+        }
+        return fn
+
+    return deco
+
+
+def schemas() -> List[dict]:
+    return [t["schema"] for t in _TOOLS.values()]
+
+
+def run(name: str, args: dict) -> str:
+    if name not in _TOOLS:
+        raise ValueError(f"Unknown tool: {name}")
+    result = _TOOLS[name]["fn"](**args)
+    return result if isinstance(result, str) else json.dumps(result, default=str)
+
+
+def sh(cmd: List[str], timeout: int = 30) -> str:
+    """Run a command and return stdout, raising on failure."""
+    p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+    if p.returncode != 0:
+        raise RuntimeError((p.stderr or p.stdout).strip() or f"exit code {p.returncode}")
+    return p.stdout.strip()
+
+
+def osascript(script: str, timeout: int = 60) -> str:
+    return sh(["osascript", "-e", script], timeout=timeout)
+
+
+def as_str(s: str) -> str:
+    """Quote a Python string as an AppleScript string literal."""
+    return '"' + s.replace("\\", "\\\\").replace('"', '\\"') + '"'

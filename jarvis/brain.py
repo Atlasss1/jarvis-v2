@@ -1,0 +1,134 @@
+"""The brain: Claude via the Claude Agent SDK, signed in with your Claude subscription.
+
+The SDK drives the bundled Claude Code CLI, which keeps the conversation and calls Jarvis's tools
+(served in-process as an MCP server). Claude Code's own file and shell tools are switched off;
+only web search/fetch and Jarvis's tools are available.
+"""
+from __future__ import annotations
+
+import asyncio
+import os
+from datetime import datetime
+from pathlib import Path
+from typing import Callable
+
+from claude_agent_sdk import (
+    AssistantMessage,
+    ClaudeAgentOptions,
+    ClaudeSDKClient,
+    ResultMessage,
+    ToolUseBlock,
+    create_sdk_mcp_server,
+    tool,
+)
+
+from . import tools
+from .tools import memory
+
+MODEL = os.getenv("JARVIS_MODEL", "claude-opus-5-5")
+EFFORT = os.getenv("JARVIS_EFFORT", "low")  # low keeps spoken replies snappy; raise for harder tasks
+BUILTIN = ["WebSearch", "WebFetch"]
+
+SYSTEM = """You are Jarvis, a personal voice assistant running on the user's Mac. \
+You are calm, capable, and quietly witty, like a seasoned butler who also happens to be an engineer.
+
+Everything you write is spoken aloud by a text-to-speech voice, so:
+- Reply in one to three short sentences unless the user asks for detail.
+- No markdown, lists, headings, emoji, or URLs. Write numbers and times the way you'd say them.
+- Get to the point. Don't narrate tool use ("let me check…"); just do it and report the result.
+
+You can control the Mac, check weather, search the web, keep notes and reminders, remember facts \
+about the user, read Gmail and save drafts (you cannot send email), and read or add calendar events. \
+When the user shares something lasting about themselves, save it with the remember tool. \
+For shell commands or AppleScript the user is asked to approve; if they decline, accept it gracefully. \
+If a request is ambiguous and acting on a wrong guess would matter, ask one short question.
+
+What you remember about the user:
+{facts}"""
+
+
+class NotSignedIn(RuntimeError):
+    pass
+
+
+def _wrap(schema: dict):
+    """Expose a registry tool to the Agent SDK."""
+    name = schema["name"]
+
+    async def handler(args: dict) -> dict:
+        try:
+            out = await asyncio.to_thread(tools.run, name, dict(args))
+            return {"content": [{"type": "text", "text": out}]}
+        except Exception as e:  # report failures to Claude rather than crashing
+            return {"content": [{"type": "text", "text": f"Error: {e}"}], "is_error": True}
+
+    return tool(name, schema["description"], schema["input_schema"])(handler)
+
+
+class Brain:
+    def __init__(self, on_tool: Callable[[str, dict], None] = lambda n, a: None):
+        self.on_tool = on_tool
+        self.loop = asyncio.new_event_loop()
+        self.client = None
+
+    def _options(self) -> ClaudeAgentOptions:
+        schemas = tools.schemas()
+        server = create_sdk_mcp_server(name="jarvis", tools=[_wrap(s) for s in schemas])
+        data = Path(memory.DATA)
+        data.mkdir(exist_ok=True)
+        # Use the subscription login, not an API key that might be set in the environment.
+        env = {"ANTHROPIC_API_KEY": "", "ANTHROPIC_AUTH_TOKEN": ""}
+        return ClaudeAgentOptions(
+            model=MODEL,
+            effort=EFFORT,
+            system_prompt=SYSTEM.format(facts=memory.facts_block()),
+            tools=BUILTIN,
+            mcp_servers={"jarvis": server},
+            allowed_tools=BUILTIN + [f"mcp__jarvis__{s['name']}" for s in schemas],
+            permission_mode="dontAsk",  # anything not allowed above is refused, never prompted
+            setting_sources=[],         # ignore your Claude Code settings, CLAUDE.md, and plugins
+            cwd=str(data),
+            env=env,
+        )
+
+    def _run(self, coro):
+        return self.loop.run_until_complete(coro)
+
+    def connect(self) -> None:
+        self.client = ClaudeSDKClient(options=self._options())
+        self._run(self.client.connect())
+
+    def reset(self) -> None:
+        self.close()
+        self.connect()
+
+    def close(self) -> None:
+        if self.client:
+            try:
+                self._run(self.client.disconnect())
+            except Exception:
+                pass
+            self.client = None
+
+    def ask(self, text: str) -> str:
+        if not self.client:
+            self.connect()
+        return self._run(self._ask(text))
+
+    async def _ask(self, text: str) -> str:
+        now = datetime.now().strftime("%A %B %-d %Y, %-I:%M %p")
+        await self.client.query(f"[{now}] {text}")
+        reply = ""
+        async for msg in self.client.receive_response():
+            if isinstance(msg, AssistantMessage):
+                for block in msg.content:
+                    if isinstance(block, ToolUseBlock):
+                        self.on_tool(block.name.replace("mcp__jarvis__", ""), block.input)
+            elif isinstance(msg, ResultMessage):
+                result = (msg.result or "").strip()
+                if msg.is_error:
+                    if "login" in result.lower() or "auth" in result.lower() or msg.api_error_status == 401:
+                        raise NotSignedIn(result)
+                    raise RuntimeError(result or ", ".join(msg.errors or []) or msg.subtype)
+                reply = result
+        return reply or "Done."
