@@ -82,9 +82,25 @@ def main() -> None:
             panels.refresh(REFRESH[name])
 
     def confirm(question: str) -> bool:
+        """Ask before something risky. Answerable with y/n in the terminal or the HUD's buttons."""
         print(f"\n{YELLOW}⚠  {question}{RESET}")
-        mouth.say("I need your approval in the terminal.")
-        return input(f"{YELLOW}Approve? [y/N] {RESET}").strip().lower() in {"y", "yes"}
+        aid = bus.request_approval(question)
+        bus.set_state("approval")
+        mouth.say("I need your approval" + (" on the dashboard." if args.hud else " in the terminal."))
+        print(f"{YELLOW}Approve? [y/N] {RESET}", end="", flush=True)
+        try:
+            while True:
+                ok = bus.answer_for(aid)
+                if ok is not None:
+                    print(f"{'yes' if ok else 'no'} {DIM}(from dashboard){RESET}")
+                    return ok
+                if select.select([sys.stdin], [], [], 0.2)[0]:
+                    ok = sys.stdin.readline().strip().lower() in {"y", "yes"}
+                    if bus.answer(aid, ok):
+                        return ok
+                    return bus.answer_for(aid)  # the dashboard answered first
+        finally:
+            bus.set_state("thinking")
 
     tools.set_confirm(confirm)
     brain = Brain(on_tool=on_tool)

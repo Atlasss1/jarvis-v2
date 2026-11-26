@@ -190,7 +190,32 @@ body::after { /* scanlines */
 .news li::before { content: counter(n, decimal-leading-zero); counter-increment: n; font-family: var(--mono); font-size: 10px; color: var(--cyan-dim); padding-top: 2px; }
 .news ul { counter-reset: n; }
 
+/* approval card */
+.approve-backdrop { position: fixed; inset: 0; background: rgba(2, 5, 9, .72); backdrop-filter: blur(3px); display: none; place-items: center; z-index: 10; }
+.approve-backdrop.open { display: grid; }
+.approve {
+  width: min(680px, 92vw); background: #0a1520; border: 1px solid var(--amber); padding: 22px 24px 20px; position: relative;
+  box-shadow: 0 0 60px rgba(255, 181, 71, .18);
+  clip-path: polygon(16px 0, 100% 0, 100% calc(100% - 16px), calc(100% - 16px) 100%, 0 100%, 0 16px);
+}
+.approve h3 { font-family: var(--mono); font-weight: 500; font-size: 11px; letter-spacing: .26em; color: var(--amber); text-transform: uppercase; margin-bottom: 14px; display: flex; gap: 10px; align-items: center; }
+.approve h3 i { width: 8px; height: 8px; border-radius: 50%; background: var(--amber); box-shadow: 0 0 10px var(--amber); animation: blink 1s infinite; }
+.approve pre {
+  font-family: var(--mono); font-size: 13px; line-height: 1.55; color: var(--text); white-space: pre-wrap; word-break: break-word;
+  background: rgba(0, 0, 0, .35); border-left: 2px solid var(--amber); padding: 12px 14px; max-height: 45vh; overflow: auto;
+}
+.approve .row { display: flex; gap: 12px; justify-content: flex-end; margin-top: 18px; align-items: center; }
+.approve .row small { flex: 1; font-family: var(--mono); font-size: 11px; color: var(--muted); }
+.approve button {
+  font-family: var(--mono); font-size: 13px; letter-spacing: .16em; text-transform: uppercase; padding: 10px 20px; cursor: pointer;
+  background: none; border: 1px solid var(--line-strong); color: var(--text);
+}
+.approve button.yes { border-color: var(--mint); color: var(--mint); }
+.approve button.yes:hover { background: rgba(110, 242, 196, .12); }
+.approve button.no:hover { border-color: var(--red); color: var(--red); }
+
 /* state colors */
+body[data-state="approval"] { --accent: var(--amber); }
 body[data-state="thinking"] { --accent: var(--amber); }
 body[data-state="speaking"] { --accent: var(--mint); }
 body[data-state="typing"], body[data-state="waiting"], body[data-state="offline"] { --accent: var(--cyan-dim); }
@@ -257,12 +282,53 @@ body[data-state="offline"] .hud { filter: saturate(.4); }
   </footer>
 </div>
 
+<div class="approve-backdrop" id="approveBox" role="dialog" aria-modal="true" aria-labelledby="approveTitle">
+  <div class="approve">
+    <h3 id="approveTitle"><i></i>Jarvis needs your approval</h3>
+    <pre id="approveText"></pre>
+    <div class="row">
+      <small>Y to approve · N to deny · or answer in the terminal</small>
+      <button class="no" id="denyBtn">Deny</button>
+      <button class="yes" id="approveBtn">Approve</button>
+    </div>
+  </div>
+</div>
+
 <script>
 const TOKEN = "{{TOKEN}}";
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const STATE_LABELS = { idle: "Standing by", listening: "Listening", transcribing: "Processing", thinking: "Thinking",
-  speaking: "Speaking", typing: "Keyboard", waiting: "Awaiting wake word", starting: "Starting", offline: "Offline" };
+  speaking: "Speaking", typing: "Keyboard", waiting: "Awaiting wake word", starting: "Starting", offline: "Offline",
+  approval: "Needs approval" };
+
+/* ---------------- approvals ---------------- */
+let pendingApproval = null;
+function showApproval(a) {
+  pendingApproval = a;
+  $("approveText").textContent = a.question;
+  $("approveBox").classList.add("open");
+  $("approveBtn").focus();
+}
+function hideApproval(id) {
+  if (!pendingApproval || (id && pendingApproval.id !== id)) return;
+  pendingApproval = null; $("approveBox").classList.remove("open");
+}
+async function answerApproval(ok) {
+  if (!pendingApproval) return;
+  const id = pendingApproval.id; hideApproval(id);
+  try {
+    await fetch("/api/approve", { method: "POST", headers: { "Content-Type": "application/json", "X-Jarvis-Token": TOKEN },
+                                  body: JSON.stringify({ id, ok }) });
+  } catch {}
+}
+$("approveBtn").onclick = () => answerApproval(true);
+$("denyBtn").onclick = () => answerApproval(false);
+document.addEventListener("keydown", (e) => {
+  if (!pendingApproval) return;
+  if (e.key === "y" || e.key === "Y") { e.preventDefault(); e.stopImmediatePropagation(); answerApproval(true); }
+  if (e.key === "n" || e.key === "N" || e.key === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); answerApproval(false); }
+}, true);
 
 /* ---------------- clock ---------------- */
 function tick() {
@@ -449,7 +515,10 @@ function connect() {
         ev.messages.forEach((m) => addMessage(m, false));
         ev.tools.forEach((t) => addTool(t, false));
         for (const [k, v] of Object.entries(ev.panels)) PANELS[k]?.(v);
+        if (ev.approval) showApproval(ev.approval); else hideApproval();
         break;
+      case "approval": showApproval(ev); break;
+      case "approval_done": hideApproval(ev.id); break;
       case "state": setState(ev.state); break;
       case "level": level = Math.max(level, ev.v); break;
       case "message": addMessage(ev); break;
@@ -475,8 +544,8 @@ $("cmdForm").onsubmit = async (e) => {
 /* ---------------- reactor ---------------- */
 const cv = $("reactor"), ctx = cv.getContext("2d");
 const COLORS = { idle: [70, 217, 255], listening: [70, 217, 255], transcribing: [120, 200, 255], thinking: [255, 181, 71],
-                 speaking: [110, 242, 196], typing: [42, 143, 176], waiting: [42, 143, 176], starting: [42, 143, 176], offline: [90, 110, 125] };
-const ENERGY = { idle: .25, listening: .45, transcribing: .6, thinking: .8, speaking: .7, typing: .12, waiting: .18, starting: .2, offline: .05 };
+                 speaking: [110, 242, 196], approval: [255, 181, 71], typing: [42, 143, 176], waiting: [42, 143, 176], starting: [42, 143, 176], offline: [90, 110, 125] };
+const ENERGY = { approval: .35, idle: .25, listening: .45, transcribing: .6, thinking: .8, speaking: .7, typing: .12, waiting: .18, starting: .2, offline: .05 };
 let col = [70, 217, 255], energy = .2, smooth = 0, t0 = performance.now(), rot = [0, 0, 0, 0];
 const bars = new Float32Array(96);
 const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;

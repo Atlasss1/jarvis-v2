@@ -83,13 +83,19 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self._host_ok() or not self._token_ok(self.headers.get("X-Jarvis-Token", "")):
             return self._send(403, b"forbidden")
-        if self.path != "/api/command":
+        if self.path not in ("/api/command", "/api/approve"):
             return self._send(404, b"not found")
         try:
             length = min(int(self.headers.get("Content-Length", 0)), 10_000)
-            text = str(json.loads(self.rfile.read(length)).get("text", "")).strip()
-        except (ValueError, AttributeError):
+            body = json.loads(self.rfile.read(length))
+            if not isinstance(body, dict):
+                raise ValueError
+        except ValueError:
             return self._send(400, b"bad request")
+        if self.path == "/api/approve":
+            ok = bus.answer(str(body.get("id", "")), body.get("ok") is True)
+            return self._send(204 if ok else 409)
+        text = str(body.get("text", "")).strip()
         if text:
             bus.commands.put(text)
         self._send(204)

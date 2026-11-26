@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import queue
+import secrets
 import threading
 import time
 from collections import deque
@@ -17,6 +18,8 @@ class Bus:
         self.tools: Deque[dict] = deque(maxlen=40)
         self.panels: Dict[str, object] = {}
         self.commands: "queue.Queue[str]" = queue.Queue()  # text typed into the HUD
+        self.approval: Optional[dict] = None  # the approval request waiting for an answer, if any
+        self._answers: Dict[str, bool] = {}
 
     # ----- publishing -----
     def _send(self, event: dict) -> None:
@@ -51,11 +54,31 @@ class Bus:
         self.panels[name] = data
         self._send({"type": "panel", "name": name, "data": data})
 
+    # ----- approvals (answerable from the terminal or the HUD) -----
+    def request_approval(self, question: str) -> str:
+        aid = secrets.token_hex(6)
+        self.approval = {"id": aid, "question": question}
+        self._send({"type": "approval", **self.approval})
+        return aid
+
+    def answer(self, aid: str, ok: bool) -> bool:
+        """Record an answer. Returns False if that request isn't the one waiting."""
+        with self._lock:
+            if not self.approval or self.approval["id"] != aid or aid in self._answers:
+                return False
+            self._answers[aid] = ok
+            self.approval = None
+        self._send({"type": "approval_done", "id": aid, "ok": ok})
+        return True
+
+    def answer_for(self, aid: str) -> Optional[bool]:
+        return self._answers.get(aid)
+
     # ----- subscribing (one per open browser tab) -----
     def subscribe(self) -> "queue.Queue[dict]":
         q: "queue.Queue[dict]" = queue.Queue(maxsize=500)
         q.put({"type": "snapshot", "state": self.state, "messages": list(self.messages),
-               "tools": list(self.tools), "panels": dict(self.panels)})
+               "tools": list(self.tools), "panels": dict(self.panels), "approval": self.approval})
         with self._lock:
             self._subs.append(q)
         return q
