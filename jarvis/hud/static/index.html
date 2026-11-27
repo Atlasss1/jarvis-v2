@@ -190,6 +190,15 @@ body::after { /* scanlines */
 .news li::before { content: counter(n, decimal-leading-zero); counter-increment: n; font-family: var(--mono); font-size: 10px; color: var(--cyan-dim); padding-top: 2px; }
 .news ul { counter-reset: n; }
 
+/* autopilot status + automatic messages */
+.auto-pill { font-family: var(--mono); font-size: 10.5px; letter-spacing: .16em; text-transform: uppercase; color: var(--muted); display: flex; gap: 14px; align-items: center; }
+.auto-pill b { color: var(--cyan-dim); font-weight: 500; }
+.auto-pill .night { color: var(--mint); display: flex; align-items: center; gap: 8px; padding: 5px 10px; border: 1px solid rgba(110, 242, 196, .45); background: rgba(110, 242, 196, .07); }
+.auto-pill .night i { width: 7px; height: 7px; border-radius: 50%; background: var(--mint); box-shadow: 0 0 10px var(--mint); animation: blink 1.2s infinite; }
+.msg.auto .who { color: var(--mint); }
+.msg.auto .body { border-left: 2px solid rgba(110, 242, 196, .5); padding-left: 10px; }
+.msg.quiet .body { opacity: .75; }
+
 /* approval card */
 .approve-backdrop { position: fixed; inset: 0; background: rgba(2, 5, 9, .72); backdrop-filter: blur(3px); display: none; place-items: center; z-index: 10; }
 .approve-backdrop.open { display: grid; }
@@ -243,6 +252,7 @@ body[data-state="offline"] .hud { filter: saturate(.4); }
       <div><h1>JARVIS</h1><small>Personal assistant</small></div>
     </div>
     <div class="state-pill"><i></i><span id="stateText">Offline</span></div>
+    <div class="auto-pill" id="autoPill" title="Automations"></div>
     <div class="spacer"></div>
     <div class="link" id="link"><i></i><span>Link</span></div>
     <button class="icon-btn" id="fs" title="Full screen (F)" aria-label="Toggle full screen">
@@ -436,7 +446,9 @@ const hm = (ts) => new Date(ts * 1000).toLocaleTimeString([], { hour: "numeric",
 function addMessage(m, live = true) {
   const log = $("log");
   if (!hadMessages) { log.replaceChildren(); hadMessages = true; }
-  const d = el("div", `msg ${m.role}`); const who = el("div", "who", m.role === "user" ? "You" : "Jarvis");
+  const auto = m.kind === "announce" || m.kind === "quiet";
+  const d = el("div", `msg ${m.role}${auto ? " auto" : ""}${m.kind === "quiet" ? " quiet" : ""}`);
+  const who = el("div", "who", m.role === "user" ? "You" : auto ? (m.kind === "quiet" ? "Jarvis · overnight" : "Jarvis · auto") : "Jarvis");
   who.append(el("time", null, hm(m.ts))); d.append(who, el("div", "body", m.text)); log.append(d);
   while (log.children.length > 60) log.firstChild.remove();
   $("logWrap").scrollTop = $("logWrap").scrollHeight;
@@ -498,7 +510,19 @@ function renderNews(list) {
   for (const h of list.slice(0, 5)) ul.append(el("li", null, h));
 }
 
-const PANELS = { weather: renderWeather, calendar: renderCalendar, reminders: renderReminders,
+function renderAuto(a) {
+  const box = $("autoPill"); box.replaceChildren();
+  if (!a || a.error) return;
+  if (a.night_active) {
+    const n = el("span", "night"); n.append(el("i"), document.createTextNode("Night shift active")); box.append(n);
+  }
+  const add = (label, value) => { const s = el("span", null, `${label} `); s.append(el("b", null, value)); box.append(s); };
+  if (a.briefing) add("Briefing", fmtClock(a.briefing));
+  if (a.routines) add("Routines", String(a.routines));
+  if (a.open_tasks) add("Night tasks", String(a.open_tasks));
+}
+
+const PANELS = { auto: renderAuto, weather: renderWeather, calendar: renderCalendar, reminders: renderReminders,
                  system: renderSystem, music: renderMusic, news: renderNews };
 
 /* ---------------- event stream ---------------- */

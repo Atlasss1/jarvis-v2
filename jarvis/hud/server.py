@@ -15,7 +15,25 @@ from pathlib import Path
 from .bus import bus
 
 STATIC = Path(__file__).parent / "static"
-TOKEN = secrets.token_urlsafe(24)
+TOKEN_FILE = Path(__file__).resolve().parents[2] / "data" / "hud_token"
+
+
+def _token() -> str:
+    """Kept between runs (readable only by you) so an open dashboard tab reconnects after a restart."""
+    try:
+        t = TOKEN_FILE.read_text().strip()
+        if len(t) >= 32:
+            return t
+    except FileNotFoundError:
+        pass
+    TOKEN_FILE.parent.mkdir(exist_ok=True)
+    t = secrets.token_urlsafe(24)
+    TOKEN_FILE.touch(mode=0o600)
+    TOKEN_FILE.write_text(t)
+    return t
+
+
+TOKEN = _token()
 TYPES = {".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8",
          ".js": "text/javascript; charset=utf-8", ".svg": "image/svg+xml"}
 

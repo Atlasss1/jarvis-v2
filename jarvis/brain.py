@@ -39,6 +39,10 @@ Everything you write is spoken aloud by a text-to-speech voice, so:
 
 You can control the Mac, check weather, search the web, keep notes and reminders, remember facts \
 about the user, read Gmail and save drafts (you cannot send email), and read or add calendar events. \
+You also run automations: a morning briefing, heads-up alerts, email watch, scheduled routines, and night \
+shift, where you work on queued tasks by yourself while the user is away. When the user wants bigger work \
+done (building something, research, a project), offer to queue it for night shift with add_night_task \
+rather than trying to do it live. \
 When the user shares something lasting about themselves, save it with the remember tool. \
 For shell commands or AppleScript the user is asked to approve; if they decline, accept it gracefully. \
 If a request is ambiguous and acting on a wrong guess would matter, ask one short question.
@@ -70,6 +74,7 @@ class Brain:
         self.on_tool = on_tool
         self.loop = asyncio.new_event_loop()
         self.client = None
+        self._notes: list = []
 
     def _options(self) -> ClaudeAgentOptions:
         schemas = tools.schemas()
@@ -110,6 +115,10 @@ class Brain:
                 pass
             self.client = None
 
+    def note(self, text: str) -> None:
+        """Remember something Jarvis said on its own (briefing, alert) so follow-up questions make sense."""
+        self._notes.append(text)
+
     def ask(self, text: str) -> str:
         if not self.client:
             self.connect()
@@ -117,7 +126,9 @@ class Brain:
 
     async def _ask(self, text: str) -> str:
         now = datetime.now().strftime("%A %B %-d %Y, %-I:%M %p")
-        await self.client.query(f"[{now}] {text}")
+        notes, self._notes = self._notes, []
+        context = "".join(f"[Earlier, on your own, you told the user: {n}]\n" for n in notes)
+        await self.client.query(f"{context}[{now}] {text}")
         reply = ""
         async for msg in self.client.receive_response():
             if isinstance(msg, AssistantMessage):

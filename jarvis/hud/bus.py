@@ -1,11 +1,13 @@
 """Event bus between Jarvis and the HUD. Publishing is cheap and works whether or not the HUD is running."""
 from __future__ import annotations
 
+import json
 import queue
 import secrets
 import threading
 import time
 from collections import deque
+from pathlib import Path
 from typing import Deque, Dict, List, Optional
 
 
@@ -18,6 +20,7 @@ class Bus:
         self.tools: Deque[dict] = deque(maxlen=40)
         self.panels: Dict[str, object] = {}
         self.commands: "queue.Queue[str]" = queue.Queue()  # text typed into the HUD
+        self.announcements: "queue.Queue[dict]" = queue.Queue()  # things Jarvis says on its own
         self.approval: Optional[dict] = None  # the approval request waiting for an answer, if any
         self._answers: Dict[str, bool] = {}
 
@@ -40,10 +43,11 @@ class Bus:
         if self._subs:
             self._send({"type": "level", "v": round(min(1.0, max(0.0, value)), 3)})
 
-    def message(self, role: str, text: str) -> None:
-        m = {"role": role, "text": text, "ts": time.time()}
+    def message(self, role: str, text: str, kind: str = "") -> None:
+        m = {"role": role, "text": text, "ts": time.time(), "kind": kind}
         self.messages.append(m)
         self._send({"type": "message", **m})
+        _log(m)
 
     def tool(self, name: str, args: dict) -> None:
         t = {"name": name, "args": args, "ts": time.time()}
@@ -53,6 +57,22 @@ class Bus:
     def panel(self, name: str, data) -> None:
         self.panels[name] = data
         self._send({"type": "panel", "name": name, "data": data})
+
+    # ----- announcements (briefings, alerts, routine results) -----
+    def announce(self, text: str, kind: str = "note", speak: bool = True) -> None:
+        """Queue something for Jarvis to say. It shows on the HUD now and is spoken at the next safe moment."""
+        self.message("jarvis", text, kind=kind)
+        if speak:
+            self.announcements.put({"text": text, "kind": kind})
+
+    def has_announcement(self) -> bool:
+        return not self.announcements.empty()
+
+    def next_announcement(self) -> Optional[dict]:
+        try:
+            return self.announcements.get_nowait()
+        except queue.Empty:
+            return None
 
     # ----- approvals (answerable from the terminal or the HUD) -----
     def request_approval(self, question: str) -> str:
@@ -83,6 +103,9 @@ class Bus:
             self._subs.append(q)
         return q
 
+    def has_viewers(self) -> bool:
+        return bool(self._subs)
+
     def unsubscribe(self, q) -> None:
         with self._lock:
             if q in self._subs:
@@ -97,6 +120,29 @@ class Bus:
             return self.commands.get_nowait()
         except queue.Empty:
             return None
+
+
+LOG = Path(__file__).resolve().parents[2] / "data" / "conversation.jsonl"
+
+
+def _log(m: dict) -> None:
+    """Keep a running conversation log so night shift (and restarts) know what you've been working on."""
+    try:
+        LOG.parent.mkdir(exist_ok=True)
+        with LOG.open("a") as f:
+            f.write(json.dumps(m) + "\n")
+    except OSError:
+        pass
+
+
+def recent_conversation(hours: float = 24, limit: int = 80) -> List[dict]:
+    try:
+        lines = LOG.read_text().splitlines()[-2000:]
+    except FileNotFoundError:
+        return []
+    cutoff = time.time() - hours * 3600
+    msgs = [json.loads(line) for line in lines if line.strip()]
+    return [m for m in msgs if m.get("ts", 0) >= cutoff][-limit:]
 
 
 bus = Bus()

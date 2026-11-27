@@ -1,0 +1,229 @@
+"""Night shift: while you're away, Jarvis keeps working on queued tasks and recent projects on its own.
+
+Guardrails (no approvals are asked for, so these are what keep it safe):
+- Bash runs in Claude Code's sandbox, and file edits are only allowed inside ~/jarvis-nightshift.
+- Jarvis's own code is changed only in a separate clone there, on a nightshift/<date> branch.
+  Nothing reaches ~/jarvis until you merge it.
+- Its Jarvis tools are the safe set: reading things, notes, reminders, email drafts. It can't send
+  anything, run unsandboxed commands, or use tools that normally need your approval.
+- It writes a report you get in the morning briefing, listing what it did and what it left for you.
+"""
+from __future__ import annotations
+
+import asyncio
+import subprocess
+import threading
+import time
+from datetime import datetime
+from pathlib import Path
+from typing import Optional
+
+from claude_agent_sdk import AssistantMessage, ClaudeAgentOptions, ClaudeSDKClient, ResultMessage, ToolUseBlock
+
+from .. import brain
+from ..hud import bus
+from ..hud.bus import recent_conversation
+from . import llm, presence, store
+
+HOME = Path.home()
+ROOT = HOME / "jarvis-nightshift"
+MAIN_REPO = Path(__file__).resolve().parents[2]
+CLONE = ROOT / "jarvis"
+
+BUILTIN = ["Read", "Glob", "Grep", "Edit", "Write", "Bash", "WebSearch", "WebFetch", "TodoWrite"]
+
+SYSTEM = f"""You are Jarvis, the user's personal assistant, working the night shift on their Mac while they're away.
+Nobody is available to answer questions or approve anything, so work autonomously: when something is \
+ambiguous, make your best reasonable guess, note the assumption in your report, and keep going. Prefer \
+progress that is easy to review and undo.
+
+Where you can work:
+- Your workspace is {ROOT}. You can only create or edit files there, and shell commands run in a sandbox.
+- {CLONE} is a git clone of your own code (the real copy is {MAIN_REPO}, which you can read but not change). \
+You're on a fresh nightshift branch; commit your work there in small, well-described commits. The user \
+reviews and merges it in the morning.
+- Put other projects under {ROOT}/projects/<name>/.
+- To run Python, use {MAIN_REPO}/.venv/bin/python (e.g. with PYTHONPATH={CLONE}). Don't start Jarvis \
+itself, play audio, or open apps. You can't install packages into that environment; if you need one, \
+say so in the report.
+- You can't send email or messages. Drafting emails, adding notes and reminders are fine when clearly useful.
+
+Your report is the most important output. Keep {ROOT}/reports/<today's date>.md up to date as you go \
+(write it early and update it, in case you're stopped partway): what you worked on, what's done, what's \
+half done, decisions and assumptions you made, anything you skipped because it needed the user, and exactly \
+how to try or merge your work. Mark each queued task with update_night_task when you finish or get stuck."""
+
+
+class NightShift:
+    def __init__(self):
+        self.active = False
+        self.reason = ""
+        self.started_at = 0.0
+        self._stop = threading.Event()
+        self._thread: Optional[threading.Thread] = None
+
+    # ------------------------------------------------------------ control
+    def start(self, reason: str) -> str:
+        if self.active:
+            return "Night shift is already running."
+        self.active, self.reason, self.started_at = True, reason, time.time()
+        self._stop.clear()
+        self._thread = threading.Thread(target=self._run, name="night-shift", daemon=True)
+        self._thread.start()
+        publish_status()
+        return "Night shift started."
+
+    def stop(self, reason: str = "stopped") -> str:
+        if not self.active:
+            return "Night shift isn't running."
+        self.reason = reason
+        self._stop.set()
+        return "Stopping night shift. I'll wrap up and write the report."
+
+    # ------------------------------------------------------------ work
+    def _run(self) -> None:
+        date = datetime.now().strftime("%Y-%m-%d")
+        report = ROOT / "reports" / f"{date}.md"
+        try:
+            branch = prepare_workspace(date)
+            asyncio.run(self._work(date, branch, report))
+        except Exception as e:  # never take Jarvis down with it
+            _append_log(date, f"ERROR {e!r}")
+            bus.tool("night_shift_error", {"error": str(e)[:300]})
+        finally:
+            try:
+                summary = _summarize(report)
+                if summary:
+                    store.set_state("night_report_unread", summary)
+                    store.set_state("night_report_path", str(report))
+                    quiet = presence.in_window(store.settings()["night_window"]) or not presence.present(300)
+                    announce("Night shift finished. " + summary.split("\n")[0][:300], quiet=quiet)
+            finally:
+                self.active = False
+                publish_status()
+
+    async def _work(self, date: str, branch: str, report: Path) -> None:
+        tasks = [t for t in store.load()["night_tasks"] if t["status"] == "open"]
+        convo = recent_conversation(hours=36, limit=80)
+        task_text = "\n".join(f"- [{t['id']}] {t['task']}" for t in tasks) or "(none queued)"
+        convo_text = "\n".join(f"{m['role']}: {m['text']}" for m in convo) or "(no recent conversation)"
+        prompt = (
+            f"It's {datetime.now():%A %B %-d, %-I:%M %p}. Night shift is starting ({self.reason}).\n"
+            f"Branch in {CLONE}: {branch}\nReport file: {report}\n\n"
+            f"Queued tasks (do these first, in order):\n{task_text}\n\n"
+            "If there are no queued tasks, look at the recent conversation below for anything the user "
+            "was working on or said they wanted, and make useful progress on the most valuable one. If "
+            "nothing is worth doing, write a short report saying so and stop.\n\n"
+            f"Recent conversation with the user:\n{convo_text}"
+        )
+        server, jarvis_tools = llm.tool_server(llm.SAFE_TOOLS)
+        root = str(ROOT)
+        options = ClaudeAgentOptions(
+            model=brain.MODEL,
+            effort="high",
+            system_prompt=SYSTEM,
+            tools=BUILTIN,
+            mcp_servers={"jarvis": server},
+            allowed_tools=["Read", "Glob", "Grep", "WebSearch", "WebFetch", "TodoWrite", "Bash",
+                           f"Edit(/{root}/**)", f"Write(/{root}/**)", *jarvis_tools],
+            permission_mode="dontAsk",  # anything not allowed above is refused, never asked
+            sandbox={
+                "enabled": True,
+                "autoAllowBashIfSandboxed": True,
+                "allowUnsandboxedCommands": False,
+                "network": {"allowedDomains": ["pypi.org", "files.pythonhosted.org", "github.com",
+                                               "codeload.github.com", "objects.githubusercontent.com",
+                                               "registry.npmjs.org"]},
+            },
+            setting_sources=[],
+            cwd=root,
+            max_turns=300,
+            env={"ANTHROPIC_API_KEY": "", "ANTHROPIC_AUTH_TOKEN": ""},
+        )
+        _append_log(date, f"START {self.reason} branch={branch}")
+        async with ClaudeSDKClient(options=options) as client:
+            await client.query(prompt)
+            watcher = asyncio.create_task(self._watch_stop(client))
+            try:
+                async for msg in client.receive_response():
+                    if isinstance(msg, AssistantMessage):
+                        for block in msg.content:
+                            if isinstance(block, ToolUseBlock):
+                                name = block.name.replace("mcp__jarvis__", "")
+                                brief = {k: (str(v)[:160]) for k, v in (block.input or {}).items()}
+                                bus.tool(f"night · {name}", brief)
+                                _append_log(date, f"TOOL {name} {brief}")
+                    elif isinstance(msg, ResultMessage):
+                        _append_log(date, f"END {msg.subtype} turns={msg.num_turns} error={msg.is_error}")
+            finally:
+                watcher.cancel()
+
+    async def _watch_stop(self, client) -> None:
+        while True:
+            await asyncio.sleep(2)
+            if self._stop.is_set():
+                await client.interrupt()
+                return
+
+
+def prepare_workspace(date: str) -> str:
+    """Make ~/jarvis-nightshift with a fresh clone of Jarvis on a nightshift/<date> branch."""
+    for sub in ("projects", "reports", "logs"):
+        (ROOT / sub).mkdir(parents=True, exist_ok=True)
+    git = lambda *a: subprocess.run(["git", "-C", str(CLONE), *a], capture_output=True, text=True)  # noqa: E731
+    if not (CLONE / ".git").exists():
+        subprocess.run(["git", "clone", "-q", str(MAIN_REPO), str(CLONE)], check=True, capture_output=True)
+    if git("status", "--porcelain").stdout.strip():  # leftovers from last time: keep them on that branch
+        git("add", "-A")
+        git("-c", "user.name=Jarvis", "-c", "user.email=jarvis@localhost", "commit", "-qm", "Night shift: unfinished work")
+    git("fetch", "-q", "origin")
+    branch = f"nightshift/{date}"
+    if git("rev-parse", "--verify", "-q", branch).returncode == 0:
+        git("checkout", "-q", branch)  # second session the same night continues the same branch
+    else:
+        git("checkout", "-q", "-b", branch, "origin/main")
+    git("config", "user.name", "Jarvis (night shift)")
+    git("config", "user.email", "jarvis@localhost")
+    return branch
+
+
+def _append_log(date: str, line: str) -> None:
+    (ROOT / "logs").mkdir(parents=True, exist_ok=True)
+    with (ROOT / "logs" / f"{date}.log").open("a") as f:
+        f.write(f"{datetime.now():%H:%M:%S} {line}\n")
+
+
+def _summarize(report: Path) -> str:
+    if not report.exists():
+        return ""
+    text = report.read_text()[:8000]
+    try:
+        return llm.ask("Summarize this night shift report for the user in three or four spoken sentences: "
+                       "what got done, what's waiting for them, and how to review it.\n\n" + text)
+    except Exception:
+        return text[:1500]
+
+
+night = NightShift()
+
+
+def announce(text: str, quiet: bool = False) -> None:
+    """Speak (or, during quiet hours, just show and save for the morning briefing)."""
+    if quiet:
+        bus.announce(text, kind="quiet", speak=False)
+        store.update(lambda d: d["state"].setdefault("quiet_announcements", []).append(text[:300]))
+    else:
+        bus.announce(text, kind="announce")
+
+
+def publish_status() -> None:
+    s = store.load()
+    open_tasks = sum(t["status"] == "open" for t in s["night_tasks"])
+    bus.panel("auto", {
+        "night_active": night.active,
+        "night_reason": night.reason if night.active else "",
+        "open_tasks": open_tasks,
+        "briefing": s["settings"]["briefing_time"] if s["settings"]["briefing_enabled"] else None,
+        "routines": sum(r.get("enabled", True) for r in s["routines"]),
+        "night_window": s["settings"]["night_window"],
+    })

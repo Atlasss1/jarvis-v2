@@ -40,6 +40,38 @@ Weather uses `JARVIS_CITY` from `.env`, or else where you've told Jarvis you liv
 
 The server only listens on your Mac, and each run uses a fresh secret key built into the page, so other websites can't read the dashboard or send Jarvis commands.
 
+## Automations
+
+While Jarvis is running it also works on its own. Announcements are spoken at a safe moment (never while it's listening to you) and show on the dashboard marked "auto". During the night window they stay quiet and are saved for the morning briefing. Change any setting by asking Jarvis ("move my briefing to 8", "turn off email alerts"), or with the `automation_settings` tool.
+
+| Automation | What it does |
+|---|---|
+| Morning briefing | The first time you're at the Mac after 7:30 (until noon): weather, today's calendar, due reminders, important email, last night's night shift report, a couple of headlines. "Give me my briefing" works any time. |
+| Heads-up alerts | 10 minutes before calendar events, and when a reminder comes due. |
+| Email watch | Every 5 minutes, checks for new Gmail and mentions only the ones that look important. Needs the Gmail app password in `.env`. |
+| Routines | Plain-English schedules: "every weekday at 5pm remind me to stretch", "Sundays at 7pm look at my calendar and plan my week". |
+| Night shift | Works on its own while you're away: queued tasks first ("queue the phone gateway for night shift"), otherwise whatever you were working on recently. Starts during the night window (11pm to 6:30am) once you've been away 10 minutes, or any time you've been away 45 minutes with tasks queued, or when you say "start night shift". Stops when you come back. |
+
+**Night shift doesn't ask for approval, so it's fenced in:**
+- Shell commands run in Claude Code's sandbox, and it can only create or edit files in `~/jarvis-nightshift`.
+- It changes Jarvis's own code only in a clone at `~/jarvis-nightshift/jarvis`, on a `nightshift/<date>` branch. Nothing reaches `~/jarvis` until you merge it:
+  ```bash
+  git pull ~/jarvis-nightshift/jarvis nightshift/2026-11-27
+  ```
+- It can read things, add notes and reminders, and save email drafts. It can't send anything, run unsandboxed commands, or use tools that normally need your approval.
+- It writes a report to `~/jarvis-nightshift/reports/<date>.md`, which goes into your morning briefing. A step-by-step log is in `~/jarvis-nightshift/logs/`.
+
+If an approval request sits unanswered for 2 minutes while you've been away 10 minutes, Jarvis declines it instead of waiting forever.
+
+## Start at login
+
+```bash
+.venv/bin/python -m jarvis --install-login     # opens Jarvis with the dashboard in Terminal when you log in
+.venv/bin/python -m jarvis --uninstall-login
+```
+
+It runs inside a Terminal window so it keeps Terminal's microphone and automation permissions. If Jarvis is already running, a second copy notices the busy dashboard port and exits.
+
 ## What it can do
 
 | Area | Tools |
@@ -75,8 +107,10 @@ jarvis/
   main.py      loop: listen → think → speak
   voice.py     mic + silence detection, Whisper, `say`, wake word
   brain.py     Claude Agent SDK client, system prompt; tools served as an in-process MCP server
-  tools/       mac, info, memory, calendar, mail, extras (each @tool registers itself)
+  tools/       mac, info, memory, calendar, mail, extras, automation (each @tool registers itself)
   hud/         event bus, local server, panel refreshers, static/index.html (the dashboard)
+  auto/        scheduler, briefing/alerts/email/routines, night shift, presence detection
+  login.py     start-at-login LaunchAgent
 ```
 
 To add a skill, write a function in `jarvis/tools/` with the `@tool(...)` decorator and import the module in `tools/__init__.py`.

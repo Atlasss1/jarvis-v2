@@ -5,6 +5,7 @@ import os
 import queue
 import re
 import subprocess
+import threading
 import time
 from typing import Callable, Optional
 
@@ -100,14 +101,18 @@ class Mouth:
         if not self.enabled or not text:
             return
         clean = re.sub(r"[*_`#>]|\[(.*?)\]\(.*?\)", r"\1", text)  # strip stray markdown
-        previous = bus.state
-        bus.set_state("speaking")
-        try:
-            subprocess.run(["say", "-v", self.voice, "-r", str(self.rate), clean], check=False)
-        except KeyboardInterrupt:
-            subprocess.run(["killall", "say"], capture_output=True)
-        finally:
-            bus.set_state(previous if previous != "speaking" else "idle")
+        with _speaking:  # never two voices at once
+            previous = bus.state
+            bus.set_state("speaking")
+            try:
+                subprocess.run(["say", "-v", self.voice, "-r", str(self.rate), clean], check=False)
+            except KeyboardInterrupt:
+                subprocess.run(["killall", "say"], capture_output=True)
+            finally:
+                bus.set_state(previous if previous != "speaking" else "idle")
+
+
+_speaking = threading.Lock()
 
 
 def chime() -> None:

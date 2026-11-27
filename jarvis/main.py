@@ -14,6 +14,8 @@ import select
 import subprocess
 import sys
 import termios
+import threading
+import time
 import tty
 import warnings
 from pathlib import Path
@@ -33,6 +35,7 @@ from claude_agent_sdk import CLINotFoundError  # noqa: E402
 
 from . import tools  # noqa: E402
 from .brain import Brain, NotSignedIn  # noqa: E402
+from .auto import presence  # noqa: E402
 from .hud import bus  # noqa: E402
 from .voice import Mouth, chime  # noqa: E402
 
@@ -51,6 +54,9 @@ def main() -> None:
     ap.add_argument("--login", action="store_true", help="sign in with your Claude subscription")
     ap.add_argument("--hud", action="store_true", help="open the dashboard in your browser")
     ap.add_argument("--hud-port", type=int, default=int(os.getenv("JARVIS_HUD_PORT", "8765")))
+    ap.add_argument("--no-auto", action="store_true", help="don't run automations (briefing, alerts, night shift…)")
+    ap.add_argument("--install-login", action="store_true", help="start Jarvis automatically when you log in")
+    ap.add_argument("--uninstall-login", action="store_true", help="stop starting Jarvis at login")
     args = ap.parse_args()
 
     if args.login:
@@ -59,12 +65,27 @@ def main() -> None:
         env = {k: v for k, v in os.environ.items() if k not in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN")}
         os.execve(str(cli), [str(cli), "auth", "login", "--claudeai"], env)
 
+    if args.install_login or args.uninstall_login:
+        from . import login
+        print(login.install() if args.install_login else login.uninstall())
+        return
+
     if args.hud:
         from .hud import panels, server
-        url = server.start(args.hud_port)
+        try:
+            url = server.start(args.hud_port)
+        except OSError:
+            print(f"{YELLOW}Port {args.hud_port} is busy. Jarvis may already be running "
+                  f"(dashboard at http://localhost:{args.hud_port}/).{RESET}")
+            return
         panels.start()
-        subprocess.run(["open", url], check=False)
         print(f"{DIM}HUD at {url}{RESET}")
+
+        def open_dashboard():  # an already-open dashboard tab reconnects by itself; only open one if none did
+            time.sleep(5)
+            if not bus.has_viewers():
+                subprocess.run(["open", url], check=False)
+        threading.Thread(target=open_dashboard, daemon=True).start()
 
     mouth = Mouth(voice=args.voice, enabled=not args.mute)
     ears = None
@@ -88,8 +109,12 @@ def main() -> None:
         bus.set_state("approval")
         mouth.say("I need your approval" + (" on the dashboard." if args.hud else " in the terminal."))
         print(f"{YELLOW}Approve? [y/N] {RESET}", end="", flush=True)
+        asked = time.time()
         try:
             while True:
+                if time.time() - asked > 120 and presence.idle_seconds() > 600 and bus.answer(aid, False):
+                    print(f"no {DIM}(you seem to be away, so I skipped it){RESET}")
+                    return False  # don't sit frozen while you're away; Claude is told it was declined
                 ok = bus.answer_for(aid)
                 if ok is not None:
                     print(f"{'yes' if ok else 'no'} {DIM}(from dashboard){RESET}")
@@ -104,21 +129,47 @@ def main() -> None:
 
     tools.set_confirm(confirm)
     brain = Brain(on_tool=on_tool)
+    inp = Input(args, ears)
+
+    def deliver() -> None:
+        """Say queued announcements (briefing, alerts, routine results) and let the brain know about them."""
+        while True:
+            a = bus.next_announcement()
+            if not a:
+                return
+            print(f"\n{CYAN}jarvis ({a['kind']}):{RESET} {a['text']}\n")
+            brain.note(a["text"])
+            previous = bus.state
+            mouth.say(a["text"])
+            bus.set_state(previous)
+
+    def deliver_while_typing() -> None:  # in typing mode the mic is off, so it's safe to speak right away
+        while True:
+            time.sleep(0.5)
+            if inp.at_keyboard and bus.has_announcement():
+                deliver()
+                print(f"{CYAN}›{RESET} ", end="", flush=True)
+    threading.Thread(target=deliver_while_typing, daemon=True).start()
+
+    if not args.no_auto:
+        from .auto import scheduler
+        scheduler.start()
 
     print(f"{CYAN}JARVIS online.{RESET} " + (
         "Type a request." if args.text else
         'Say "Hey Jarvis" to begin.' if args.wake else "Just start talking.")
         + f" {DIM}('reset' clears the conversation, 'quit' exits){RESET}")
     mouth.say("Jarvis online.")
-    inp = Input(args, ears)
 
     while True:
+        deliver()
         try:
             heard = inp.get()
         except (KeyboardInterrupt, EOFError):
             break
         if not heard:
             continue
+        presence.touch()
         if inp.source != "keyboard":
             print(f"{DIM}you{' (hud)' if inp.source == 'hud' else ''}:{RESET} {heard}")
         bus.message("user", heard)
@@ -190,6 +241,7 @@ class Input:
         self.prefill = ""
         self.fresh = True  # chime and show the hint when (re)starting to listen
         self.source = "voice"
+        self.at_keyboard = False  # True while waiting for a typed line
 
     def get(self) -> str:
         cmd = bus.next_command()
@@ -224,11 +276,15 @@ class Input:
                 pass
             finally:
                 termios.tcsetattr(fd, termios.TCSANOW, old)
-        return (pre + input(prompt + pre)).strip()
+        self.at_keyboard = True
+        try:
+            return (pre + input(prompt + pre)).strip()
+        finally:
+            self.at_keyboard = False
 
     def _listen(self) -> str:
         hint = f"{DIM}(press any key to type instead){RESET}"
-        stop = lambda: keys.pressed() or bus.has_command()  # noqa: E731
+        stop = lambda: keys.pressed() or bus.has_command() or bus.has_announcement()  # noqa: E731
         with KeyWatch() as keys:
             if self.args.wake:
                 bus.set_state("waiting")
@@ -254,7 +310,7 @@ class Input:
         return text
 
     def _stopped(self, key: str) -> str:
-        if bus.has_command():  # a command typed into the HUD interrupted listening
+        if bus.has_command() or bus.has_announcement():  # the HUD or an automation interrupted listening
             self.fresh = True
             return ""
         return self._switch_to_typing(key)
