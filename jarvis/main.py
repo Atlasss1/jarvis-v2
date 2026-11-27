@@ -57,6 +57,7 @@ def main() -> None:
     ap.add_argument("--no-auto", action="store_true", help="don't run automations (briefing, alerts, night shift…)")
     ap.add_argument("--install-login", action="store_true", help="start Jarvis automatically when you log in")
     ap.add_argument("--uninstall-login", action="store_true", help="stop starting Jarvis at login")
+    ap.add_argument("--camera-test", action="store_true", help="take one webcam snapshot (asks macOS for camera access)")
     args = ap.parse_args()
 
     if args.login:
@@ -64,6 +65,16 @@ def main() -> None:
         cli = Path(claude_agent_sdk.__file__).parent / "_bundled" / "claude"
         env = {k: v for k, v in os.environ.items() if k not in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN")}
         os.execve(str(cli), [str(cli), "auth", "login", "--claudeai"], env)
+
+    if args.camera_test:
+        from .tools import vision
+        try:
+            print(vision.camera_test())
+        except Exception as e:
+            print(f"{YELLOW}{e}{RESET}")
+        if not vision.enabled():
+            print(f"{DIM}The camera tool is still off for Jarvis; add JARVIS_CAMERA=on to .env to turn it on.{RESET}")
+        return
 
     if args.install_login or args.uninstall_login:
         from . import login

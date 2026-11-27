@@ -23,7 +23,7 @@ from claude_agent_sdk import (
 )
 
 from . import tools
-from .tools import memory
+from .tools import memory, vision
 
 MODEL = os.getenv("JARVIS_MODEL", "claude-opus-5-5")
 EFFORT = os.getenv("JARVIS_EFFORT", "low")  # low keeps spoken replies snappy; raise for harder tasks
@@ -45,10 +45,15 @@ done (building something, research, a project), offer to queue it for night shif
 rather than trying to do it live. \
 When the user shares something lasting about themselves, save it with the remember tool. \
 For shell commands or AppleScript the user is asked to approve; if they decline, accept it gracefully. \
-If a request is ambiguous and acting on a wrong guess would matter, ask one short question.
+If a request is ambiguous and acting on a wrong guess would matter, ask one short question.{camera}
 
 What you remember about the user:
 {facts}"""
+
+
+CAMERA = """ \
+You can see through the Mac's webcam with the look tool, but only when the user explicitly asks you to look \
+or see something in their current request. Never look on your own initiative or to check who is around."""
 
 
 class NotSignedIn(RuntimeError):
@@ -61,8 +66,7 @@ def _wrap(schema: dict):
 
     async def handler(args: dict) -> dict:
         try:
-            out = await asyncio.to_thread(tools.run, name, dict(args))
-            return {"content": [{"type": "text", "text": out}]}
+            return {"content": await asyncio.to_thread(tools.run_content, name, dict(args))}
         except Exception as e:  # report failures to Claude rather than crashing
             return {"content": [{"type": "text", "text": f"Error: {e}"}], "is_error": True}
 
@@ -86,7 +90,7 @@ class Brain:
         return ClaudeAgentOptions(
             model=MODEL,
             effort=EFFORT,
-            system_prompt=SYSTEM.format(facts=memory.facts_block()),
+            system_prompt=SYSTEM.format(facts=memory.facts_block(), camera=CAMERA if vision.enabled() else ""),
             tools=BUILTIN,
             mcp_servers={"jarvis": server},
             allowed_tools=BUILTIN + [f"mcp__jarvis__{s['name']}" for s in schemas],

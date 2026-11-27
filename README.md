@@ -81,12 +81,29 @@ It runs inside a Terminal window so it keeps Terminal's microphone and automatio
 | Memory | remembers facts about you across sessions (`data/memory.json`) · notes · macOS Reminders |
 | Calendar | lists and adds events through the Calendar app (add your Google/iCloud account in System Settings › Internet Accounts). Adding an event asks first. |
 | Email | lists and reads Gmail, saves **drafts** you review and send yourself. Jarvis can't send email. |
+| Camera (off by default) | "What do you see?" takes one webcam snapshot and describes it. Only when you ask. |
 
 ### Email setup (optional)
 
 1. Turn on 2-Step Verification for your Google account.
 2. Create an app password at myaccount.google.com/apppasswords.
 3. Put `GMAIL_ADDRESS` and `GMAIL_APP_PASSWORD` in `.env`.
+
+### Camera setup (optional)
+
+Jarvis can take a webcam snapshot and describe it ("Hey Jarvis, take a look, what do you see?"). It's **off** until you turn it on.
+
+1. Run `.venv/bin/python -m jarvis --camera-test` in Terminal. macOS asks whether **Terminal** may use the camera; click Allow. It saves a test picture to `data/camera-test.jpg` (`open data/camera-test.jpg` to check it).
+   If you clicked Don't Allow earlier, turn Terminal on under System Settings › Privacy & Security › Camera and run the test again.
+2. Add `JARVIS_CAMERA=on` to `.env` and restart Jarvis.
+
+How it behaves:
+- It only looks when you ask in that request; it's told never to look on its own, and the night shift and routines can't use the camera at all.
+- The camera is open for about a second per snapshot (the green light comes on) and you hear a shutter sound.
+- Pictures stay in memory and go to Claude with that one request. Nothing is saved unless you set `JARVIS_CAMERA_SAVE=on`, which keeps only the latest in `data/camera/last.jpg`.
+- At most 4 snapshots a minute.
+- It prefers the built-in FaceTime camera over an iPhone (Continuity Camera) and never uses screen capture. To choose another camera, set `JARVIS_CAMERA_DEVICE` to part of its name or its number; `--camera-test` lists them.
+- Capture uses PyAV (installed with faster-whisper), so no extra installs.
 
 ## Settings (`.env`)
 
@@ -99,6 +116,9 @@ It runs inside a Terminal window so it keeps Terminal's microphone and automatio
 | `JARVIS_CITY` | where you live, from memory | dashboard weather, e.g. `Cortez, Colorado` |
 | `JARVIS_UNITS` | `fahrenheit` | or `celsius` |
 | `JARVIS_HUD_PORT` | `8765` | |
+| `JARVIS_CAMERA` | `off` | `on` lets Jarvis take a webcam snapshot when you ask (see Camera setup) |
+| `JARVIS_CAMERA_DEVICE` | built-in camera | part of a camera's name, or its number from `--camera-test` |
+| `JARVIS_CAMERA_SAVE` | `off` | `on` keeps the latest snapshot in `data/camera/last.jpg` |
 
 ## Layout
 
@@ -107,7 +127,7 @@ jarvis/
   main.py      loop: listen → think → speak
   voice.py     mic + silence detection, Whisper, `say`, wake word
   brain.py     Claude Agent SDK client, system prompt; tools served as an in-process MCP server
-  tools/       mac, info, memory, calendar, mail, extras, automation (each @tool registers itself)
+  tools/       mac, info, memory, calendar, mail, extras, automation, vision (each @tool registers itself)
   hud/         event bus, local server, panel refreshers, static/index.html (the dashboard)
   auto/        scheduler, briefing/alerts/email/routines, night shift, presence detection
   login.py     start-at-login LaunchAgent
