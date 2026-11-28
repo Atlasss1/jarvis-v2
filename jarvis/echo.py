@@ -24,6 +24,7 @@ from .aec import EchoCanceller
 
 RATE = 16000
 BLOCK = 1280  # 80 ms, same as voice.py
+WARMUP_S = 3
 
 
 class SystemAudioAEC:
@@ -210,8 +211,8 @@ def echo_test(seconds: float = 20, whisper: str = "base.en", out_dir=None) -> st
     if not echo.start(timeout=120):
         return f"Couldn't start echo cancellation: {echo.error}"
     print(f"Mic: {echo.info.get('mic')}, speakers: {echo.info.get('output')}.", flush=True)
-    print(f"Recording {seconds:.0f} s. Play music (Spotify/YouTube) out loud now, and halfway through say something "
-          "like \"Hey Jarvis, what's the weather tomorrow?\"", flush=True)
+    print(f"Recording {seconds:.0f} s. Have music (Spotify/YouTube) playing out loud from the Mac, and after a few "
+          "seconds say something like \"Hey Jarvis, what's the weather tomorrow?\"", flush=True)
     mic, ref, out = [], [], []
     t0 = time.time()
     next_print = 2.0
@@ -247,10 +248,15 @@ def echo_test(seconds: float = 20, whisper: str = "base.en", out_dir=None) -> st
                      "Privacy & Security › Screen & System Audio Recording (System Audio Recording Only) for Terminal.")
     lines += [f"Warning: {w}" for w in warnings]
 
+    # The canceller needs a couple of seconds of sound to learn the room; compare what comes after that.
+    skip = WARMUP_S * RATE if len(mic_a) > 2 * WARMUP_S * RATE else 0
+    mic_c, out_c = mic_a[skip:], out_a[skip:]
+    if skip:
+        lines.append(f"(The comparisons below leave out the first {WARMUP_S} s, while the canceller learns the room.)")
     try:
         from faster_whisper import WhisperModel
         model = WhisperModel(whisper, device="cpu", compute_type="int8")
-        for name, x in (("Raw mic heard", mic_a), ("Cleaned heard", out_a)):
+        for name, x in (("Raw mic heard", mic_c), ("Cleaned heard", out_c)):
             segs, _ = model.transcribe(x.astype(np.float32), language="en", beam_size=1, vad_filter=True)
             lines.append(f"{name}: {' '.join(s.text.strip() for s in segs).strip()!r}")
     except Exception as e:  # noqa: BLE001
@@ -260,7 +266,7 @@ def echo_test(seconds: float = 20, whisper: str = "base.en", out_dir=None) -> st
         import openwakeword
         from openwakeword.model import Model
         openwakeword.utils.download_models(["hey_jarvis"])
-        for name, x in (("raw mic", mic_a), ("cleaned", out_a)):
+        for name, x in (("raw mic", mic_c), ("cleaned", out_c)):
             ww = Model(wakeword_models=["hey_jarvis"], inference_framework="onnx")
             pcm = np.clip(x * 32768.0, -32768, 32767).astype(np.int16)
             best = max((max(ww.predict(pcm[i:i + BLOCK]).values())

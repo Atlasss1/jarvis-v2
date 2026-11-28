@@ -110,7 +110,7 @@ How it behaves:
 With this on, Jarvis subtracts whatever the Mac itself is playing (Spotify, YouTube, his own voice) from the
 microphone, so he stops answering videos and song lyrics, and can hear you over music. It's **off** until you turn it on.
 
-1. Play some music out loud from the Mac (not over Spotify Connect to a phone), then run
+1. Start some music playing out loud from the Mac (not over Spotify Connect to a phone), then run
    `.venv/bin/python -m jarvis --echo-test` in Terminal and talk over the music halfway through.
    - The first run compiles a small helper (`jarvis/native/jarvis_audio.swift`, about 20 s; needs the Xcode
      command line tools: `xcode-select --install`).
