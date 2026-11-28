@@ -8,16 +8,17 @@ from typing import Any, Callable, Dict, List, Optional
 _TOOLS: Dict[str, dict] = {}
 
 # Set by main.py so tools can ask the user before doing anything risky.
-_confirm: Callable[[str], bool] = lambda question: False
+_confirm: Callable[..., bool] = lambda question, spoken="": False
 
 
-def set_confirm(fn: Callable[[str], bool]) -> None:
+def set_confirm(fn: Callable[..., bool]) -> None:
     global _confirm
     _confirm = fn
 
 
-def confirm(question: str) -> bool:
-    return _confirm(question)
+def confirm(question: str, spoken: str = "") -> bool:
+    """Ask the user. `question` is shown on screen; `spoken` is a short version Jarvis says out loud."""
+    return _confirm(question, spoken)
 
 
 def tool(description: str, params: Optional[Dict[str, dict]] = None, required: Optional[List[str]] = None):

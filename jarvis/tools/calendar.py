@@ -33,7 +33,8 @@ return out'''
 def create_event(title: str, start: str, end: str, calendar: str) -> str:
     s = datetime.strptime(start, "%Y-%m-%d %H:%M")
     e = datetime.strptime(end, "%Y-%m-%d %H:%M")
-    if not confirm(f"Add event '{title}' {s:%a %b %d %H:%M}–{e:%H:%M}" + (f" to {calendar}" if calendar else "") + "?"):
+    if not confirm(f"Add event '{title}' {s:%a %b %d %H:%M}–{e:%H:%M}" + (f" to {calendar}" if calendar else "") + "?",
+                   spoken=f"Shall I add {title} to your calendar, {s:%A %B} {s.day} at {s:%-I:%M %p}?"):
         return "The user declined."
     target = f"calendar {as_str(calendar)}" if calendar else "first calendar whose writable is true"
     osascript(f'''{_as_date("s", s)}

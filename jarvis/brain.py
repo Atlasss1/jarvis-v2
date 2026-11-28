@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+import re
 from datetime import datetime
 from pathlib import Path
 from typing import Callable
@@ -44,8 +45,9 @@ shift, where you work on queued tasks by yourself while the user is away. When t
 done (building something, research, a project), offer to queue it for night shift with add_night_task \
 rather than trying to do it live. \
 When the user shares something lasting about themselves, save it with the remember tool. \
-For shell commands or AppleScript the user is asked to approve; if they decline, accept it gracefully. \
-If a request is ambiguous and acting on a wrong guess would matter, ask one short question.{camera}
+Shell commands, AppleScript and new calendar events ask the user for approval by themselves (out loud and \
+on screen), so you don't need to ask permission first as well; if they decline, accept it gracefully. \
+If a request is ambiguous and acting on a wrong guess would matter, ask one short question.{camera}{quiet}
 
 What you remember about the user:
 {facts}"""
@@ -54,6 +56,24 @@ What you remember about the user:
 CAMERA = """ \
 You can see through the Mac's webcam with the look tool, but only when the user explicitly asks you to look \
 or see something in their current request. Never look on your own initiative or to check who is around."""
+
+
+QUIET = """
+
+Your microphone hears everything in the room and sends you each phrase it catches, so some messages aren't \
+meant for you: the user talking to someone else or to a pet, other people, a TV, a video or a song. When a \
+heard message is clearly not addressed to you and isn't a request, reply with exactly the word QUIET and \
+nothing else: nothing is spoken and you keep listening. If it might be for you, answer briefly as usual. \
+Messages marked (typed) are always for you."""
+
+
+def stay_quiet_enabled() -> bool:
+    return os.getenv("JARVIS_STAY_QUIET", "on").strip().lower() not in {"off", "0", "false", "no"}
+
+
+def is_quiet(reply: str) -> bool:
+    """True if Claude chose not to answer (the message wasn't for Jarvis)."""
+    return re.fullmatch(r"\W*quiet\W*", reply or "", flags=re.IGNORECASE) is not None
 
 
 class NotSignedIn(RuntimeError):
@@ -90,7 +110,8 @@ class Brain:
         return ClaudeAgentOptions(
             model=MODEL,
             effort=EFFORT,
-            system_prompt=SYSTEM.format(facts=memory.facts_block(), camera=CAMERA if vision.enabled() else ""),
+            system_prompt=SYSTEM.format(facts=memory.facts_block(), camera=CAMERA if vision.enabled() else "",
+                                        quiet=QUIET if stay_quiet_enabled() else ""),
             tools=BUILTIN,
             mcp_servers={"jarvis": server},
             allowed_tools=BUILTIN + [f"mcp__jarvis__{s['name']}" for s in schemas],
@@ -123,16 +144,17 @@ class Brain:
         """Remember something Jarvis said on its own (briefing, alert) so follow-up questions make sense."""
         self._notes.append(text)
 
-    def ask(self, text: str) -> str:
+    def ask(self, text: str, typed: bool = False) -> str:
+        """Send what the user said (or typed) and return Jarvis's reply. Check is_quiet() on the reply."""
         if not self.client:
             self.connect()
-        return self._run(self._ask(text))
+        return self._run(self._ask(text, typed))
 
-    async def _ask(self, text: str) -> str:
+    async def _ask(self, text: str, typed: bool = False) -> str:
         now = datetime.now().strftime("%A %B %-d %Y, %-I:%M %p")
         notes, self._notes = self._notes, []
         context = "".join(f"[Earlier, on your own, you told the user: {n}]\n" for n in notes)
-        await self.client.query(f"{context}[{now}] {text}")
+        await self.client.query(f"{context}[{now}]{' (typed)' if typed else ''} {text}")
         reply = ""
         async for msg in self.client.receive_response():
             if isinstance(msg, AssistantMessage):

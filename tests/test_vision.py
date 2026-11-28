@@ -50,8 +50,9 @@ class VisionTest(unittest.TestCase):
     def test_system_prompt_formats(self):
         from jarvis import brain
         for camera in ("", brain.CAMERA):
-            text = brain.SYSTEM.format(facts="(none)", camera=camera)
-            self.assertNotIn("{", text.replace("{}", ""))
+            for quiet in ("", brain.QUIET):
+                text = brain.SYSTEM.format(facts="(none)", camera=camera, quiet=quiet)
+                self.assertNotIn("{", text.replace("{}", ""))
 
 
 if __name__ == "__main__":

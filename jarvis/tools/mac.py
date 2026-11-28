@@ -47,11 +47,17 @@ def system_status() -> str:
     return f"Battery: {batt[-1].strip() if batt else 'unknown'}\nRunning apps: {apps}"
 
 
+def _ask(what: str, reason: str) -> str:
+    """What Jarvis says out loud when asking: 'May I run a command? Merge the webcam branch.'"""
+    reason = reason.strip().rstrip(".")
+    return f"May I {what}? {reason[:1].upper() + reason[1:]}." if reason else f"May I {what}?"
+
+
 @tool("Run a shell command (zsh) on the user's Mac. The user is asked to approve it first. "
       "Prefer the dedicated tools when one fits.",
       {"command": {"type": "string"}, "reason": {"type": "string", "description": "One short sentence: why"}})
 def run_shell(command: str, reason: str) -> str:
-    if not confirm(f"Run shell command?\n  $ {command}\n  ({reason})"):
+    if not confirm(f"Run shell command?\n  $ {command}\n  ({reason})", spoken=_ask("run a command", reason)):
         return "The user declined to run this command."
     out = sh(["/bin/zsh", "-lc", command], timeout=120)
     return out[-4000:] or "(no output)"
@@ -61,6 +67,6 @@ def run_shell(command: str, reason: str) -> str:
       "The user is asked to approve it first.",
       {"script": {"type": "string"}, "reason": {"type": "string", "description": "One short sentence: why"}})
 def run_applescript(script: str, reason: str) -> str:
-    if not confirm(f"Run AppleScript?\n{script}\n  ({reason})"):
+    if not confirm(f"Run AppleScript?\n{script}\n  ({reason})", spoken=_ask("run an AppleScript", reason)):
         return "The user declined to run this script."
     return osascript(script, timeout=120) or "(done)"

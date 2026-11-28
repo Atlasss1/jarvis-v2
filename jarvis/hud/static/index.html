@@ -447,7 +447,7 @@ function addMessage(m, live = true) {
   const log = $("log");
   if (!hadMessages) { log.replaceChildren(); hadMessages = true; }
   const auto = m.kind === "announce" || m.kind === "quiet";
-  const d = el("div", `msg ${m.role}${auto ? " auto" : ""}${m.kind === "quiet" ? " quiet" : ""}`);
+  const d = el("div", `msg ${m.role}${auto ? " auto" : ""}${m.kind === "quiet" || m.kind === "ignored" ? " quiet" : ""}`);
   const who = el("div", "who", m.role === "user" ? "You" : auto ? (m.kind === "quiet" ? "Jarvis · overnight" : "Jarvis · auto") : "Jarvis");
   who.append(el("time", null, hm(m.ts))); d.append(who, el("div", "body", m.text)); log.append(d);
   while (log.children.length > 60) log.firstChild.remove();

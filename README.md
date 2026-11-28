@@ -26,6 +26,17 @@ In voice mode Jarvis listens again on its own after every reply. **Press any key
 
 Say "reset" to start a fresh conversation and "goodbye" to quit.
 
+**Approving by voice.** When Jarvis needs your OK (a shell command, an AppleScript, a new calendar event), he says
+what he wants to do, e.g. "May I run a command? Merge the webcam branch. Say yes or no", and listens. Only a short
+answer that *starts* with a clear yes or no counts ("Yes", "Yeah, do it", "Go ahead", "No thanks", "Not now"); anything
+else, like the TV or someone else talking, is ignored, and he asks "was that a yes or a no?" once. Typing `y`/`n` in the
+terminal or clicking the dashboard buttons still works at the same time. With no answer for 3 minutes, it counts as no.
+The full command is always shown in the terminal. In typing mode it's terminal/dashboard only. `JARVIS_VOICE_APPROVAL=off` turns voice answers off.
+
+**Staying quiet.** The microphone hears everything in the room, so Jarvis can decide a phrase wasn't meant for him
+(you talking to someone or the dog, another person, the TV) and say nothing. The terminal shows
+`(not for me, staying quiet)`. Typed messages always get an answer. `JARVIS_STAY_QUIET=off` makes him answer everything again.
+
 On first run, macOS will ask your terminal for **Microphone** access, and later for **Automation** access (Calendar, Reminders, System Events) when Jarvis first uses those apps. Approve them in the dialogs or under System Settings › Privacy & Security.
 
 ## Dashboard (`--hud`)
@@ -76,7 +87,7 @@ It runs inside a Terminal window so it keeps Terminal's microphone and automatio
 
 | Area | Tools |
 |---|---|
-| Mac control | open, quit apps · open URLs · volume/mute · battery and running apps · shell commands and AppleScript (**you approve each one** in the terminal) |
+| Mac control | open, quit apps · open URLs · volume/mute · battery and running apps · shell commands and AppleScript (**you approve each one**: say yes/no, or answer in the terminal or dashboard) |
 | Info | weather (Open-Meteo, no key) · web search (Claude's built-in search) |
 | Memory | remembers facts about you across sessions (`data/memory.json`) · notes · macOS Reminders |
 | Calendar | lists and adds events through the Calendar app (add your Google/iCloud account in System Settings › Internet Accounts). Adding an event asks first. |
@@ -142,12 +153,15 @@ Wired headphones or AirPods need none of this; it's for the Mac's speakers or a 
 | `JARVIS_CAMERA_DEVICE` | built-in camera | part of a camera's name, or its number from `--camera-test` |
 | `JARVIS_CAMERA_SAVE` | `off` | `on` keeps the latest snapshot in `data/camera/last.jpg` |
 | `JARVIS_ECHO_CANCEL` | `off` | `on` subtracts what the Mac is playing from the mic (see Echo cancellation) |
+| `JARVIS_VOICE_APPROVAL` | `on` | `off`: approvals only from the terminal or dashboard, not by voice |
+| `JARVIS_STAY_QUIET` | `on` | `off`: answer everything the mic hears, even if it doesn't sound like it's for Jarvis |
 
 ## Layout
 
 ```
 jarvis/
-  main.py      loop: listen → think → speak
+  main.py      loop: listen → think → speak; approval prompts
+  approval.py  approving by voice ("yes" / "no")
   voice.py     mic + silence detection, Whisper, `say`, wake word
   aec.py       echo canceller (numpy); echo.py runs it on the mic + system audio from native/jarvis_audio.swift
   brain.py     Claude Agent SDK client, system prompt; tools served as an in-process MCP server

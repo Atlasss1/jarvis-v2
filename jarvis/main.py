@@ -35,7 +35,7 @@ load_dotenv(Path(__file__).resolve().parents[1] / ".env")
 from claude_agent_sdk import CLINotFoundError  # noqa: E402
 
 from . import tools  # noqa: E402
-from .brain import Brain, NotSignedIn  # noqa: E402
+from .brain import Brain, NotSignedIn, is_quiet  # noqa: E402
 from .auto import presence  # noqa: E402
 from .hud import bus  # noqa: E402
 from .voice import Mouth, chime  # noqa: E402
@@ -124,29 +124,53 @@ def main() -> None:
             from .hud import panels
             panels.refresh(REFRESH[name])
 
-    def confirm(question: str) -> bool:
-        """Ask before something risky. Answerable with y/n in the terminal or the HUD's buttons."""
+    def confirm(question: str, spoken: str = "") -> bool:
+        """Ask before something risky. Answerable with y/n in the terminal, the HUD's buttons, or (in voice
+        mode) out loud: see approval.py."""
+        from . import approval
         print(f"\n{YELLOW}⚠  {question}{RESET}")
         aid = bus.request_approval(question)
         bus.set_state("approval")
-        mouth.say("I need your approval" + (" on the dashboard." if args.hud else " in the terminal."))
-        print(f"{YELLOW}Approve? [y/N] {RESET}", end="", flush=True)
+        by_voice = ears is not None and not inp.typing and approval.enabled()
+        ask = spoken or approval.spoken_question(question)
+        where = " on the dashboard" if args.hud else " in the terminal"
+        if by_voice:
+            mouth.say(f"{ask} Say yes or no, or answer{where}.")
+        else:
+            mouth.say(f"{ask} I need your approval{where}.")
+        print(f"{YELLOW}Approve? [y/N]{' (or say yes / no)' if by_voice else ''} {RESET}", end="", flush=True)
         asked = time.time()
+        listener, voiced = None, {}
+        if by_voice:
+            def hear() -> None:
+                voiced["ok"] = approval.listen(
+                    ears, aid, bus, deadline=asked + approval.LISTEN_SECONDS, say=mouth.say,
+                    log=lambda s: print(f"\n{DIM}{s}{RESET}", flush=True))
+            listener = threading.Thread(target=hear, daemon=True)
+            listener.start()
         try:
             while True:
+                if by_voice and time.time() - asked > approval.LISTEN_SECONDS and bus.answer(aid, False):
+                    print(f"no {DIM}(no answer, so I skipped it){RESET}")
+                    return False
                 if time.time() - asked > 120 and presence.idle_seconds() > 600 and bus.answer(aid, False):
                     print(f"no {DIM}(you seem to be away, so I skipped it){RESET}")
                     return False  # don't sit frozen while you're away; Claude is told it was declined
                 ok = bus.answer_for(aid)
                 if ok is not None:
-                    print(f"{'yes' if ok else 'no'} {DIM}(from dashboard){RESET}")
+                    if listener:
+                        listener.join(timeout=10)  # let it finish (and free the mic) before Jarvis carries on
+                    if voiced.get("ok") is None:  # voice answers print what was heard themselves
+                        print(f"{'yes' if ok else 'no'} {DIM}(from dashboard){RESET}")
                     return ok
                 if select.select([sys.stdin], [], [], 0.2)[0]:
                     ok = sys.stdin.readline().strip().lower() in {"y", "yes"}
-                    if bus.answer(aid, ok):
-                        return ok
-                    return bus.answer_for(aid)  # the dashboard answered first
+                    if not bus.answer(aid, ok):
+                        ok = bus.answer_for(aid)  # the dashboard or a spoken answer came first
+                    return ok
         finally:
+            if listener:  # it stops within a few seconds once answered; wait so it frees the mic first
+                listener.join(timeout=10)
             bus.set_state("thinking")
 
     tools.set_confirm(confirm)
@@ -205,7 +229,7 @@ def main() -> None:
 
         bus.set_state("thinking")
         try:
-            reply = brain.ask(heard)
+            reply = brain.ask(heard, typed=inp.source != "voice")
         except NotSignedIn:
             print(f"{YELLOW}Not signed in. Run:  .venv/bin/python -m jarvis --login{RESET}")
             reply = "I'm not signed in to your Claude account yet. The command is in the terminal."
@@ -219,6 +243,12 @@ def main() -> None:
             print(f"{DIM}error: {e}{RESET}")
             reply = "Something went wrong reaching Claude. Details are in the terminal."
             brain.reset()
+        if is_quiet(reply):  # that wasn't meant for Jarvis (someone else, the TV…): say nothing, keep listening
+            print(f"{DIM}jarvis: (not for me, staying quiet){RESET}\n")
+            bus.message("jarvis", "(stayed quiet: that didn't sound like it was for me)", kind="ignored")
+            inp.fresh = False  # no "listening" chime either
+            bus.set_state("idle")
+            continue
         print(f"{CYAN}jarvis:{RESET} {reply}\n")
         bus.message("jarvis", reply)
         mouth.say(reply)
