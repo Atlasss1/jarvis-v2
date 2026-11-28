@@ -108,6 +108,10 @@ class SystemAudioAEC:
         return p
 
     def _read_status(self, p: subprocess.Popen) -> None:
+        with p.stderr:
+            self._read_status_lines(p)
+
+    def _read_status_lines(self, p: subprocess.Popen) -> None:
         for line in p.stderr:
             try:
                 msg = json.loads(line)
@@ -141,6 +145,11 @@ class SystemAudioAEC:
                 self.last_block_at = time.time()
                 self._deliver(mic, ref, out)
             code = p.wait()
+            for f in (p.stdin, p.stdout):  # stderr is closed by _read_status when it hits EOF
+                try:
+                    f.close()
+                except OSError:
+                    pass
             if self._stop.is_set():
                 break
             if code == 3 and restarts < 5:  # the default mic or speakers changed: rebuild on the new ones
@@ -170,6 +179,96 @@ class SystemAudioAEC:
                 "linear_erle_db": round(s["erle_db"], 1), "delay_ms": round(s["delay_ms"]),
                 "residual_leak": round(s["leak"], 3), "mic_device": self.info.get("mic", "?"),
                 "output_device": self.info.get("output", "?")}
+
+
+def enabled_in_env() -> bool:
+    import os
+    return os.getenv("JARVIS_ECHO_CANCEL", "off").strip().lower() in {"on", "1", "true", "yes"}
+
+
+def _write_wav(path, x: np.ndarray) -> None:
+    import wave
+    pcm = (np.clip(x, -1, 1) * 32767).astype("<i2").tobytes()
+    with wave.open(str(path), "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(RATE)
+        w.writeframes(pcm)
+
+
+def echo_test(seconds: float = 20, whisper: str = "base.en", out_dir=None) -> str:
+    """For `python -m jarvis --echo-test`: record mic + system audio for a while (play music and talk
+    over it), then compare the raw mic with the echo-cancelled result. Saves WAVs so you can listen."""
+    from pathlib import Path
+
+    from .tools.memory import DATA
+    folder = Path(out_dir or Path(DATA) / "echo-test")
+    folder.mkdir(parents=True, exist_ok=True)
+
+    echo = SystemAudioAEC()
+    print("Starting the audio helper (the first time macOS asks about microphone and system audio access)…", flush=True)
+    if not echo.start(timeout=120):
+        return f"Couldn't start echo cancellation: {echo.error}"
+    print(f"Mic: {echo.info.get('mic')}, speakers: {echo.info.get('output')}.", flush=True)
+    print(f"Recording {seconds:.0f} s. Play music (Spotify/YouTube) out loud now, and halfway through say something "
+          "like \"Hey Jarvis, what's the weather tomorrow?\"", flush=True)
+    mic, ref, out = [], [], []
+    t0 = time.time()
+    next_print = 2.0
+    with echo.subscribe(raw=True) as q:
+        while time.time() - t0 < seconds:
+            try:
+                m, r, o = q.get(timeout=2)
+            except queue.Empty:
+                if not echo.healthy:
+                    echo.stop()
+                    return f"The audio helper stopped: {echo.error or 'no audio'}"
+                continue
+            mic.append(m), ref.append(r), out.append(o)
+            if time.time() - t0 >= next_print:
+                s = echo.stats()
+                print(f"  {next_print:4.0f}s  mic {s['mic_db']:6.1f} dB   playing {s['ref_db']:6.1f} dB   "
+                      f"cleaned {s['out_db']:6.1f} dB   delay {s['delay_ms']} ms", flush=True)
+                next_print += 2.0
+    stats = echo.stats()
+    warnings = list(echo.warnings)
+    echo.stop()
+    mic_a, ref_a, out_a = (np.concatenate(x) if x else np.zeros(0, np.float32) for x in (mic, ref, out))
+    for name, x in (("mic", mic_a), ("playing", ref_a), ("cleaned", out_a)):
+        _write_wav(folder / f"{name}.wav", x)
+
+    lines = [f"Saved {folder}/mic.wav (raw microphone), playing.wav (what the Mac played) and cleaned.wav.",
+             f"Listen with:  afplay {folder}/mic.wav ; afplay {folder}/cleaned.wav"]
+    db = lambda x: 10 * np.log10(np.mean(np.square(x)) + 1e-12) if x.size else -120.0  # noqa: E731
+    lines.append(f"Levels over the whole test: mic {db(mic_a):.1f} dB, cleaned {db(out_a):.1f} dB "
+                 f"(the Mac was playing at {db(ref_a):.1f} dB). Delay {stats['delay_ms']} ms.")
+    if db(ref_a) < -60:
+        lines.append("The Mac's audio came through silent, so there was nothing to cancel. Check System Settings › "
+                     "Privacy & Security › Screen & System Audio Recording (System Audio Recording Only) for Terminal.")
+    lines += [f"Warning: {w}" for w in warnings]
+
+    try:
+        from faster_whisper import WhisperModel
+        model = WhisperModel(whisper, device="cpu", compute_type="int8")
+        for name, x in (("Raw mic heard", mic_a), ("Cleaned heard", out_a)):
+            segs, _ = model.transcribe(x.astype(np.float32), language="en", beam_size=1, vad_filter=True)
+            lines.append(f"{name}: {' '.join(s.text.strip() for s in segs).strip()!r}")
+    except Exception as e:  # noqa: BLE001
+        lines.append(f"(Skipped the Whisper comparison: {e})")
+
+    try:
+        import openwakeword
+        from openwakeword.model import Model
+        openwakeword.utils.download_models(["hey_jarvis"])
+        for name, x in (("raw mic", mic_a), ("cleaned", out_a)):
+            ww = Model(wakeword_models=["hey_jarvis"], inference_framework="onnx")
+            pcm = np.clip(x * 32768.0, -32768, 32767).astype(np.int16)
+            best = max((max(ww.predict(pcm[i:i + BLOCK]).values())
+                        for i in range(0, len(pcm) - BLOCK + 1, BLOCK)), default=0.0)
+            lines.append(f"\"Hey Jarvis\" score, {name}: {best:.2f} (fires at 0.50)")
+    except Exception as e:  # noqa: BLE001
+        lines.append(f"(Skipped the wake word check: {e})")
+    return "\n".join(lines)
 
 
 def _read_exactly(f, n: int) -> Optional[bytes]:

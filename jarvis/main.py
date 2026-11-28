@@ -4,6 +4,7 @@
     python -m jarvis --wake     # same, but each request starts with "Hey Jarvis"
     python -m jarvis --text     # type instead of talk (replies still spoken; add --mute to silence)
     python -m jarvis --hud      # also open the full-screen dashboard in your browser
+    python -m jarvis --echo-cancel   # ignore what the Mac itself is playing (or JARVIS_ECHO_CANCEL=on)
 """
 from __future__ import annotations
 
@@ -58,6 +59,10 @@ def main() -> None:
     ap.add_argument("--install-login", action="store_true", help="start Jarvis automatically when you log in")
     ap.add_argument("--uninstall-login", action="store_true", help="stop starting Jarvis at login")
     ap.add_argument("--camera-test", action="store_true", help="take one webcam snapshot (asks macOS for camera access)")
+    ap.add_argument("--echo-cancel", action=argparse.BooleanOptionalAction, default=None,
+                    help="subtract what the Mac is playing from the mic (default: JARVIS_ECHO_CANCEL, off)")
+    ap.add_argument("--echo-test", type=float, nargs="?", const=20, metavar="SECONDS",
+                    help="record with music playing and compare raw vs echo-cancelled mic")
     args = ap.parse_args()
 
     if args.login:
@@ -74,6 +79,11 @@ def main() -> None:
             print(f"{YELLOW}{e}{RESET}")
         if not vision.enabled():
             print(f"{DIM}The camera tool is still off for Jarvis; add JARVIS_CAMERA=on to .env to turn it on.{RESET}")
+        return
+
+    if args.echo_test:
+        from . import echo
+        print(echo.echo_test(args.echo_test, whisper=args.whisper))
         return
 
     if args.install_login or args.uninstall_login:
@@ -102,7 +112,8 @@ def main() -> None:
     ears = None
     if not args.text:
         from .voice import Ears
-        ears = Ears(args.whisper)
+        from .echo import enabled_in_env
+        ears = Ears(args.whisper, aec=enabled_in_env() if args.echo_cancel is None else args.echo_cancel)
         if args.wake:
             ears.enable_wake_word()
 

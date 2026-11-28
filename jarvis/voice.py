@@ -101,13 +101,21 @@ class Ears:
         block_s = BLOCK / RATE
         with self._blocks() as q:
             # ~0.4 s to learn the room's noise floor
-            floor = np.median([_rms(q.get()) for _ in range(5)])
+            recent = [_rms(q.get()) for _ in range(5)]
+            floor = np.median(recent)
             threshold = max(0.01, floor * 3)
+            # With echo cancellation, the cleaned signal gets quieter as the canceller adapts (e.g. right after
+            # it's turned on, or when music starts), so let the floor follow it down while nobody is talking.
+            track = self.echo is not None
             while True:
                 if not started and stop and stop():
                     return None
                 chunk = q.get()
                 level = _rms(chunk)
+                if track and not started:
+                    recent = recent[-4:] + [level]
+                    floor = min(floor, float(np.median(recent)))
+                    threshold = max(0.01, floor * 3)
                 bus.level(level / (threshold * 6))
                 loud = level > threshold
                 if started:
