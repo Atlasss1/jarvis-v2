@@ -7,7 +7,8 @@ import re
 import subprocess
 import threading
 import time
-from typing import Callable, Optional
+from contextlib import contextmanager
+from typing import Callable, Iterator, Optional
 
 import numpy as np
 import sounddevice as sd
@@ -17,14 +18,57 @@ from .hud import bus
 RATE = 16000
 BLOCK = 1280  # 80 ms, also the frame size openWakeWord expects
 
+current: Optional["Ears"] = None  # the running Ears, so tools can toggle echo cancellation
+
 
 class Ears:
-    def __init__(self, model_size: str = "base.en"):
+    def __init__(self, model_size: str = "base.en", aec: bool = False):
         from faster_whisper import WhisperModel  # slow import, so it lives here
 
+        global current
         print(f"Loading speech model ({model_size})…", flush=True)
         self.model = WhisperModel(model_size, device="cpu", compute_type="int8")
         self.wake = None
+        self.echo = None  # SystemAudioAEC while echo cancellation is on
+        current = self
+        if aec:
+            print(self.set_echo_cancellation(True), flush=True)
+
+    # ---------- echo cancellation ----------
+    def set_echo_cancellation(self, on: bool) -> str:
+        """Turn echo cancellation on or off. Returns a sentence saying what happened."""
+        if not on:
+            if self.echo:
+                self.echo.stop()
+                self.echo = None
+            return "Echo cancellation is off."
+        if self.echo and self.echo.running:
+            return "Echo cancellation is already on."
+        from .echo import SystemAudioAEC
+        echo = SystemAudioAEC()
+        if not echo.start():
+            return f"Echo cancellation couldn't start, so I'm using the plain microphone. {echo.error}"
+        self.echo = echo
+        return f"Echo cancellation is on ({echo.info.get('mic', 'mic')}, reference from all system audio)."
+
+    @contextmanager
+    def _blocks(self) -> Iterator["queue.Queue[np.ndarray]"]:
+        """A queue of float32 mono 80 ms blocks: echo-cancelled when that's on and working, else straight from the mic."""
+        if self.echo and self.echo.healthy:
+            with self.echo.subscribe() as q:
+                feed = _Feed(q, self.echo)
+                try:
+                    yield feed
+                finally:
+                    feed.close()
+            return
+        if self.echo and not self.echo.running:  # the helper died: say so once, fall back to the plain mic
+            print(f"Echo cancellation stopped: {self.echo.error or 'unknown error'}. Using the plain microphone.", flush=True)
+            self.echo = None
+        q: "queue.Queue[np.ndarray]" = queue.Queue()
+        with sd.InputStream(samplerate=RATE, channels=1, dtype="float32", blocksize=BLOCK,
+                            callback=lambda d, *_: q.put(d[:, 0].copy())):
+            yield q
 
     # ---------- wake word ----------
     def enable_wake_word(self, threshold: float = 0.5) -> None:
@@ -37,13 +81,12 @@ class Ears:
 
     def wait_for_wake_word(self, stop: Optional[Callable[[], bool]] = None) -> bool:
         """Block until "Hey Jarvis". Returns False if `stop()` said to give up first."""
-        q: "queue.Queue[np.ndarray]" = queue.Queue()
-        with sd.InputStream(samplerate=RATE, channels=1, dtype="int16", blocksize=BLOCK,
-                            callback=lambda d, *_: q.put(d[:, 0].copy())):
+        with self._blocks() as q:
             while True:
                 if stop and stop():
                     return False
-                scores = self.wake.predict(q.get())
+                block = np.clip(q.get() * 32768.0, -32768, 32767).astype(np.int16)
+                scores = self.wake.predict(block)
                 if max(scores.values()) >= self.wake_threshold:
                     self.wake.reset()
                     return True
@@ -54,11 +97,9 @@ class Ears:
                stop: Optional[Callable[[], bool]] = None) -> Optional[np.ndarray]:
         """Record until the speaker pauses. Returns float32 mono audio (empty if nobody spoke
         before start_timeout), or None if `stop()` returned True before speech began."""
-        q: "queue.Queue[np.ndarray]" = queue.Queue()
         frames, started, quiet_for, t0 = [], False, 0.0, time.time()
         block_s = BLOCK / RATE
-        with sd.InputStream(samplerate=RATE, channels=1, dtype="float32", blocksize=BLOCK,
-                            callback=lambda d, *_: q.put(d[:, 0].copy())):
+        with self._blocks() as q:
             # ~0.4 s to learn the room's noise floor
             floor = np.median([_rms(q.get()) for _ in range(5)])
             threshold = max(0.01, floor * 3)
@@ -87,6 +128,33 @@ class Ears:
         segments, _ = self.model.transcribe(audio, language="en", beam_size=1, vad_filter=True)
         return " ".join(s.text.strip() for s in segments).strip()
 
+
+
+class _Feed:
+    """Echo-cancelled blocks, but if the helper stops delivering, quietly switch to the plain mic."""
+
+    def __init__(self, q: "queue.Queue", echo):
+        self.q, self.echo, self.stream = q, echo, None
+
+    def get(self) -> np.ndarray:
+        if self.stream is None:
+            while True:
+                try:
+                    return self.q.get(timeout=0.5)
+                except queue.Empty:
+                    if not self.echo.healthy:
+                        break
+            print("Echo cancellation stopped delivering audio; using the plain microphone.", flush=True)
+            self.q = queue.Queue()
+            self.stream = sd.InputStream(samplerate=RATE, channels=1, dtype="float32", blocksize=BLOCK,
+                                         callback=lambda d, *_: self.q.put(d[:, 0].copy()))
+            self.stream.start()
+        return self.q.get()
+
+    def close(self) -> None:
+        if self.stream is not None:
+            self.stream.stop()
+            self.stream.close()
 
 
 def _rms(x: np.ndarray) -> float:
