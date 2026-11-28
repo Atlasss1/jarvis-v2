@@ -139,6 +139,28 @@ class EchoPipelineTest(unittest.TestCase):
         self.assertTrue(np.allclose(got[-1], 0.123))
         ears.set_echo_cancellation(False)
 
+    def test_wake_word_gets_cleaned_int16_blocks(self):
+        ears = voice.Ears.__new__(voice.Ears)
+        ears.echo = None
+        self.assertIn("is on", ears.set_echo_cancellation(True))
+        seen = []
+
+        class FakeWake:
+            def predict(self, block):
+                seen.append(block)
+                return {"hey_jarvis": 0.9 if len(seen) >= 5 else 0.0}
+
+            def reset(self):
+                pass
+
+        ears.wake, ears.wake_threshold = FakeWake(), 0.5
+        try:
+            self.assertTrue(ears.wait_for_wake_word())
+        finally:
+            ears.set_echo_cancellation(False)
+        self.assertEqual(len(seen), 5)
+        self.assertTrue(all(b.dtype == np.int16 and b.shape == (1280,) for b in seen))
+
     def test_off_by_default(self):
         with mock.patch.dict(os.environ, {}, clear=False):
             os.environ.pop("JARVIS_ECHO_CANCEL", None)

@@ -24,7 +24,7 @@ import numpy as np
 
 class EchoCanceller:
     def __init__(self, rate: int = 16000, frame: int = 256, tail_ms: int = 256, suppress: bool = True,
-                 max_delay_ms: int = 600, mu: float = 0.8):
+                 max_delay_ms: int = 600, mu: float = 0.8, warmup_ms: int = 2000):
         self.rate, self.N = rate, frame
         self.P = max(1, math.ceil(tail_ms * rate / 1000 / frame))
         self.K = frame + 1
@@ -50,6 +50,11 @@ class EchoCanceller:
         self.frames = 0
         self.active_frames = 0                           # frames with audible reference
         self.last_delay_guess: Optional[int] = None
+        # warm-up gate: until the filter has learned the room, the Mac's audio would come straight through
+        # (and Whisper would transcribe it), so duck the output while the reference plays and cancellation is weak
+        self.warmup_ms = warmup_ms
+        self.warmup_frames = int(warmup_ms * rate / 1000 / frame)
+        self.wgain = 1.0
 
         # residual echo suppressor (STFT with sqrt-Hann, 50% overlap: perfect reconstruction)
         self.win = np.sqrt(np.hanning(2 * N + 1)[:-1])
@@ -85,7 +90,7 @@ class EchoCanceller:
 
     def reset(self) -> None:
         self.__init__(self.rate, self.N, self.P * self.N * 1000 // self.rate, self.suppress,
-                      self.max_delay * 1000 // self.rate, self.mu)
+                      self.max_delay * 1000 // self.rate, self.mu, self.warmup_ms)
 
     # ------------------------------------------------------------------ internals
     def _frame(self, m: np.ndarray, r: np.ndarray) -> np.ndarray:
@@ -155,6 +160,12 @@ class EchoCanceller:
             out = self._suppress(ef, yf, ref_active)     # overlap-add: this is the previous frame
         else:
             out, self._lin_prev = self._lin_prev, ef     # same one-frame delay so latency doesn't change
+
+        # ---- warm-up gate (about -20 dB), smoothed so it doesn't click
+        warming = ref_active and self.active_frames < self.warmup_frames and self.Sy < 4 * self.Sf
+        self.wgain = 0.6 * self.wgain + 0.4 * (0.1 if warming else 1.0)
+        if self.wgain < 0.999:
+            out = out * self.wgain
 
         # ---- stats (smoothed)
         a = 0.95

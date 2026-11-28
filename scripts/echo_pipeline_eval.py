@@ -124,6 +124,8 @@ def run(label: str, ears, total_s: float, speed: float) -> list:
     heard, t0 = [], time.time()
     while (time.time() - t0) * speed < total_s - 1:
         left = (total_s - (time.time() - t0) * speed) / speed
+        if os.getenv("EVAL_TRACE"):
+            print(f"  [{label}]   listening from ~{(time.time() - t0) * speed:5.1f}s", flush=True)
         audio = ears.record(max_seconds=20, silence_seconds=1.2, start_timeout=max(0.5, left))
         at = (time.time() - t0) * speed
         if audio is None or not audio.size:

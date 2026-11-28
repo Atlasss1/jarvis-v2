@@ -105,6 +105,28 @@ How it behaves:
 - It prefers the built-in FaceTime camera over an iPhone (Continuity Camera) and never uses screen capture. To choose another camera, set `JARVIS_CAMERA_DEVICE` to part of its name or its number; `--camera-test` lists them.
 - Capture uses PyAV (installed with faster-whisper), so no extra installs.
 
+### Echo cancellation (optional, experimental)
+
+With this on, Jarvis subtracts whatever the Mac itself is playing (Spotify, YouTube, his own voice) from the
+microphone, so he stops answering videos and song lyrics, and can hear you over music. It's **off** until you turn it on.
+
+1. Play some music out loud from the Mac (not over Spotify Connect to a phone), then run
+   `.venv/bin/python -m jarvis --echo-test` in Terminal and talk over the music halfway through.
+   - The first run compiles a small helper (`jarvis/native/jarvis_audio.swift`, about 20 s; needs the Xcode
+     command line tools: `xcode-select --install`).
+   - macOS asks to let Terminal use the microphone, and to record **system audio** (Screen & System Audio
+     Recording › System Audio Recording Only). Allow both. Needs macOS 14.2 or later.
+   - It prints levels every 2 s, saves `data/echo-test/mic.wav`, `playing.wav` and `cleaned.wav`
+     (`afplay data/echo-test/cleaned.wav`), and shows what Whisper hears in the raw vs. cleaned audio.
+2. If the cleaned audio sounds right, add `JARVIS_ECHO_CANCEL=on` to `.env` (or run with `--echo-cancel`) and restart.
+3. Say "turn echo cancellation off" (or on, or "is echo cancellation on?") any time.
+
+How it works: the helper builds a private aggregate device from your default mic plus a Core Audio tap on all
+system output, so both come in on the same clock. `jarvis/aec.py` (numpy, ~1% of a core, 32 ms delay) learns how
+the speakers sound at the mic and subtracts that. If anything goes wrong (helper won't build, permission denied, the
+helper stops), Jarvis says so in the terminal and goes back to the plain microphone.
+Wired headphones or AirPods need none of this; it's for the Mac's speakers or a speaker connected to the Mac.
+
 ## Settings (`.env`)
 
 | Variable | Default | |
@@ -119,6 +141,7 @@ How it behaves:
 | `JARVIS_CAMERA` | `off` | `on` lets Jarvis take a webcam snapshot when you ask (see Camera setup) |
 | `JARVIS_CAMERA_DEVICE` | built-in camera | part of a camera's name, or its number from `--camera-test` |
 | `JARVIS_CAMERA_SAVE` | `off` | `on` keeps the latest snapshot in `data/camera/last.jpg` |
+| `JARVIS_ECHO_CANCEL` | `off` | `on` subtracts what the Mac is playing from the mic (see Echo cancellation) |
 
 ## Layout
 
@@ -126,8 +149,9 @@ How it behaves:
 jarvis/
   main.py      loop: listen → think → speak
   voice.py     mic + silence detection, Whisper, `say`, wake word
+  aec.py       echo canceller (numpy); echo.py runs it on the mic + system audio from native/jarvis_audio.swift
   brain.py     Claude Agent SDK client, system prompt; tools served as an in-process MCP server
-  tools/       mac, info, memory, calendar, mail, extras, automation, vision (each @tool registers itself)
+  tools/       mac, info, memory, calendar, mail, extras, automation, vision, hearing (each @tool registers itself)
   hud/         event bus, local server, panel refreshers, static/index.html (the dashboard)
   auto/        scheduler, briefing/alerts/email/routines, night shift, presence detection
   login.py     start-at-login LaunchAgent
