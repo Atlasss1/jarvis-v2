@@ -185,10 +185,23 @@ def prepare_workspace(date: str) -> str:
     if git("rev-parse", "--verify", "-q", branch).returncode == 0:
         git("checkout", "-q", branch)  # second session the same night continues the same branch
     else:
-        git("checkout", "-q", "-b", branch, "origin/main")
+        git("checkout", "-q", "-b", branch, f"origin/{_base_branch(git)}")
     git("config", "user.name", "Jarvis (night shift)")
     git("config", "user.email", "jarvis@localhost")
     return branch
+
+
+def _base_branch(git) -> str:
+    """Start the night's branch from whatever ~/jarvis has checked out (the code that's actually running),
+    falling back to main. Basing it on main alone meant night shift worked on stale code whenever the
+    user was running a feature branch."""
+    out = subprocess.run(["git", "-C", str(MAIN_REPO), "rev-parse", "--abbrev-ref", "HEAD"],
+                         capture_output=True, text=True)
+    name = out.stdout.strip()
+    if out.returncode == 0 and name and name != "HEAD" and \
+            git("rev-parse", "--verify", "-q", f"origin/{name}").returncode == 0:
+        return name
+    return "main"
 
 
 def _append_log(date: str, line: str) -> None:
