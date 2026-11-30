@@ -59,6 +59,7 @@ class NightShift:
         self.active = False
         self.reason = ""
         self.started_at = 0.0
+        self.error = ""  # why the last run failed, if it did
         self._stop = threading.Event()
         self._thread: Optional[threading.Thread] = None
 
@@ -84,15 +85,22 @@ class NightShift:
     def _run(self) -> None:
         date = datetime.now().strftime("%Y-%m-%d")
         report = ROOT / "reports" / f"{date}.md"
+        self.error = ""
         try:
             branch = prepare_workspace(date)
             asyncio.run(self._work(date, branch, report))
         except Exception as e:  # never take Jarvis down with it
+            self.error = repr(e)
             _append_log(date, f"ERROR {e!r}")
             bus.tool("night_shift_error", {"error": str(e)[:300]})
         finally:
             try:
-                summary = _summarize(report)
+                # Only announce a report this run actually wrote. A run that failed straight away (e.g. a
+                # usage or rate limit) used to re-announce the previous report's first line on every
+                # retry ("Night shift finished. # Night shift report: Sunday...", dozens of times a night).
+                summary = _summarize(report) if report_written_since(report, self.started_at) else ""
+                if not summary and self.error:
+                    bus.tool("night_shift_error", {"error": self.error[:300]})
                 if summary:
                     store.set_state("night_report_unread", summary)
                     store.set_state("night_report_path", str(report))
@@ -159,6 +167,9 @@ class NightShift:
                                 _append_log(date, f"TOOL {name} {brief}")
                     elif isinstance(msg, ResultMessage):
                         _append_log(date, f"END {msg.subtype} turns={msg.num_turns} error={msg.is_error}")
+                        if msg.is_error:  # say why, so a run that dies in one turn isn't a mystery
+                            self.error = result_error_text(msg)
+                            _append_log(date, f"ERROR_RESULT {self.error}")
             finally:
                 watcher.cancel()
 
@@ -208,6 +219,32 @@ def _append_log(date: str, line: str) -> None:
     (ROOT / "logs").mkdir(parents=True, exist_ok=True)
     with (ROOT / "logs" / f"{date}.log").open("a") as f:
         f.write(f"{datetime.now():%H:%M:%S} {line}\n")
+
+
+def report_written_since(report: Path, started_at: float) -> bool:
+    """Did this run write (or update) the report? Allows 2 s of clock/filesystem slack."""
+    try:
+        return report.stat().st_mtime >= started_at - 2
+    except OSError:
+        return False
+
+
+def result_error_text(msg) -> str:
+    """One line describing why a run ended with an error (API status, error list, result text)."""
+    parts = []
+    status = getattr(msg, "api_error_status", None)
+    if status:
+        parts.append(f"api_status={status}")
+    errors = getattr(msg, "errors", None)
+    if errors:
+        parts.append(f"errors={errors!r}")
+    result = getattr(msg, "result", None)
+    if result:
+        parts.append(f"result={result!r}")
+    reason = getattr(msg, "terminal_reason", None) or getattr(msg, "stop_reason", None)
+    if reason:
+        parts.append(f"reason={reason}")
+    return (" ".join(parts) or f"subtype={getattr(msg, 'subtype', '?')}")[:500]
 
 
 def _summarize(report: Path) -> str:

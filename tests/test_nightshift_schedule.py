@@ -42,5 +42,38 @@ class NightShiftRestartTest(unittest.TestCase):
         self.assertTrue(self.start(ended_ago=4.1 * HOUR, idle=5 * HOUR))
 
 
+class ReportAnnouncementTest(unittest.TestCase):
+    """A run that dies at once must not re-announce the previous run's report."""
+
+    def test_old_report_is_not_announced(self):
+        import os
+        import tempfile
+        import time
+        from pathlib import Path
+
+        from jarvis.auto.nightshift import report_written_since
+        with tempfile.TemporaryDirectory() as d:
+            report = Path(d) / "2026-11-29.md"
+            self.assertFalse(report_written_since(report, time.time()))  # missing file
+            report.write_text("# Night shift report: Sunday")
+            old = time.time() - 3600
+            os.utime(report, (old, old))
+            self.assertFalse(report_written_since(report, time.time()))  # written by an earlier run
+            report.write_text("# updated")
+            self.assertTrue(report_written_since(report, time.time() - 1))  # written by this run
+
+    def test_error_text_from_result(self):
+        from types import SimpleNamespace
+
+        from jarvis.auto.nightshift import result_error_text
+        msg = SimpleNamespace(subtype="success", api_error_status=429, errors=None,
+                              result="Rate limited", terminal_reason=None, stop_reason=None)
+        text = result_error_text(msg)
+        self.assertIn("429", text)
+        self.assertIn("Rate limited", text)
+        self.assertEqual(result_error_text(SimpleNamespace(subtype="error_during_execution")),
+                         "subtype=error_during_execution")
+
+
 if __name__ == "__main__":
     unittest.main()
