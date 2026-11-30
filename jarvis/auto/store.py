@@ -20,6 +20,7 @@ DEFAULTS = {
         "night_shift_enabled": True,
         "night_window": "23:00-06:30",     # night shift runs here; announcements stay quiet
         "away_minutes": 45,                # also start night shift after this long away, if tasks are queued
+        "night_retry_hours": 4,            # same open tasks, user hasn't been back: wait this long before rerunning
     },
     "routines": [],       # {"id", "days": [...], "time": "HH:MM", "prompt", "enabled", "last_run"}
     "night_tasks": [],    # {"id", "task", "status": open|done|blocked, "note", "added"}

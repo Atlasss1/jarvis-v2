@@ -99,6 +99,10 @@ class NightShift:
                     quiet = presence.in_window(store.settings()["night_window"]) or not presence.present(300)
                     announce("Night shift finished. " + summary.split("\n")[0][:300], quiet=quiet)
             finally:
+                try:  # the scheduler uses this to avoid rerunning right away for the same tasks
+                    store.set_state("night_ended_at", time.time())
+                except Exception:
+                    pass
                 self.active = False
                 publish_status()
 
