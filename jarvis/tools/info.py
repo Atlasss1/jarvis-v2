@@ -21,7 +21,7 @@ def _get(url: str) -> dict:
 
 
 def geocode(location: str):
-    """Find a place. 'Cortez, Colorado' prefers a Cortez whose state/country matches 'Colorado'."""
+    """Find a place. 'Portland, Maine' prefers a Portland whose state/country matches 'Maine'."""
     name, _, region = (p.strip() for p in location.partition(","))
     q = urllib.parse.urlencode({"name": name, "count": 10})
     results = _get(f"https://geocoding-api.open-meteo.com/v1/search?{q}").get("results") or []

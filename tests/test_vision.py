@@ -22,9 +22,9 @@ class VisionTest(unittest.TestCase):
             self.assertIn("turned off", out)
 
     def test_never_picks_screen_and_prefers_builtin(self):
-        devices = [(0, "Capture screen 0"), (1, "Robert's iPhone Camera"), (2, "FaceTime HD Camera")]
+        devices = [(0, "Capture screen 0"), (1, "iPhone Camera"), (2, "FaceTime HD Camera")]
         self.assertEqual(vision.pick_camera(devices), (2, "FaceTime HD Camera"))
-        self.assertEqual(vision.pick_camera(devices[:2]), (1, "Robert's iPhone Camera"))
+        self.assertEqual(vision.pick_camera(devices[:2]), (1, "iPhone Camera"))
         with self.assertRaises(RuntimeError):
             vision.pick_camera([(0, "Capture screen 0")])
         self.assertEqual(vision.pick_camera(devices, "iphone")[0], 1)
