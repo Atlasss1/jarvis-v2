@@ -168,6 +168,8 @@ decides on a short batch of steps (click this field, type this, press Tab, ...),
 and out loud. After you say yes it does them, takes a fresh screenshot to check the result, and plans the next
 batch. While it's in control a **red border and banner** show on screen (and on the dashboard, with a **Stop**
 button). **Move the mouse to stop it** at once; it won't pick up again until your next request.
+Answering by voice is smoothest. If you answer in Terminal or on the dashboard instead, that window comes to the
+front, so Jarvis brings the approved app and window back before carrying on (and only that app).
 
 **Rules enforced in code** (`jarvis/tools/screen.py`), not just asked of the model:
 - **You approve each batch.** The approval shows every step, including the exact text it will type.

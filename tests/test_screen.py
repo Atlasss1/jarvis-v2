@@ -42,6 +42,8 @@ class FakeHelper:
         self.calls = []
         self.typed = []
         self.on_action = None           # callback(helper, call) after each action, to simulate the user
+        self.home = dict(self.front)
+        self.activated = []
 
     def call(self, *args, stdin=None, timeout=20):
         cmd, rest = args[0], args[1:]
@@ -54,6 +56,11 @@ class FakeHelper:
             return {"ok": True, "chain": self.elements.get(key, [{"role": "AXTextField", "pid": 100}])}
         if cmd == "focused":
             return {"ok": True, "chain": self.focused}
+        if cmd == "activate":
+            self.activated.append(rest)
+            if rest[0] == self.home["pid"]:
+                self.front = dict(self.home)
+            return {"ok": True, "frontmost": dict(self.front)}
         self.calls.append(args)
         if cmd in ("move", "click", "scroll"):
             self.cursor = [float(rest[0]), float(rest[1])]
@@ -297,6 +304,22 @@ class FlowTest(ScreenTestCase):
         log = screen.AUDIT_LOG.read_text()
         self.assertIn('"event": "did"', log)
         self.assertNotIn("McKade", log)                       # typed text is logged by length only
+
+    def test_answering_in_terminal_or_hud_doesnt_derail_it(self):
+        self.look()
+        terminal = {"name": "Terminal", "bundle": "com.apple.Terminal", "pid": 5, "window": "jarvis"}
+
+        def answer_in_terminal(question, spoken=""):
+            self.questions.append(question)
+            self.helper.front = dict(terminal)    # typing "y" put Terminal in front...
+            self.helper.cursor = [50.0, 880.0]    # ...and the mouse moved to get there
+            return True
+        registry.set_confirm(answer_in_terminal)
+        self.helper.elements[(1012, 675)] = [{"role": "AXButton", "title": "Submit", "pid": 100}]
+        out = self.text(self.act(self.FORM + [{"do": "click", "target": "Submit", "x": 900, "y": 600}]))
+        self.assertIn("Did 3 of 3", out)
+        self.assertEqual(self.helper.activated, [(100, "Job application")] * 2)  # after each approval
+        self.assertEqual(self.helper.typed, ["McKade"])
 
     def test_declined_batch_does_nothing(self):
         self.look()

@@ -17,6 +17,8 @@
 //   jarvis-screen type                    types the UTF-8 text read from stdin (never from argv, so it
 //                                         doesn't show up in `ps`)
 //   jarvis-screen key KEYCODE FLAGS       one key press with modifier flags (CGEventFlags raw value)
+//   jarvis-screen activate PID [TITLE]    bring an app (and its window with that title) back to the front,
+//                                         e.g. after the user answered an approval in Terminal or the HUD
 //   jarvis-screen overlay [TEXT]          red border + label on every display until stdin closes; each
 //                                         line read from stdin replaces the label text
 //
@@ -320,6 +322,27 @@ case "key":
     needAccessibility()
     key(CGKeyCode(code), flags: flags)
     emit(["ok": true])
+case "activate":
+    guard args.count >= 1, let pid = Int32(args[0]) else { fail("usage: activate PID [WINDOW TITLE]") }
+    needAccessibility()
+    let axApp = AXUIElementCreateApplication(pid)
+    if args.count > 1 {
+        let title = args[1...].joined(separator: " ")
+        if let wins = attr(axApp, kAXWindowsAttribute) as? [AXUIElement] {
+            for w in wins where str(w, kAXTitleAttribute, limit: 2000) == title {
+                AXUIElementSetAttributeValue(w, kAXMainAttribute as CFString, kCFBooleanTrue)
+                AXUIElementPerformAction(w, kAXRaiseAction as CFString)
+                break
+            }
+        }
+    }
+    // The accessibility way first (works from a background tool), then the AppKit way as a fallback.
+    AXUIElementSetAttributeValue(axApp, kAXFrontmostAttribute as CFString, kCFBooleanTrue)
+    if NSWorkspace.shared.frontmostApplication?.processIdentifier != pid {
+        NSRunningApplication(processIdentifier: pid)?.activate(options: [])
+    }
+    usleep(350_000)
+    emit(["ok": true, "frontmost": frontmost()])
 case "overlay":
     let app = NSApplication.shared
     app.setActivationPolicy(.accessory)          // no Dock icon, never becomes the frontmost app

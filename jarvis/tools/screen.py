@@ -368,7 +368,12 @@ class Overlay:
                 p.wait(timeout=2)
             except Exception:
                 p.kill()
-        _hud(False, "")
+        try:
+            active = _bus().screen is not None
+        except Exception:
+            active = False
+        if p or active:
+            _hud(False, "")
 
 
 overlay = Overlay()
@@ -646,15 +651,30 @@ def _check_live(app: str, expect: Optional[Tuple[float, float]], stop: Callable[
     return st
 
 
+def refocus(home: dict) -> Tuple[float, float]:
+    """After the user answers an approval (typing y in Terminal or clicking the HUD moves the focus and the
+    mouse), bring the approved app and window back to the front. Only ever the app that was approved.
+    Returns where the mouse is now, which is where it's expected to stay."""
+    st = helper.call("status")
+    front = st.get("frontmost") or {}
+    if home.get("pid") and (front.get("pid") != home["pid"] or
+                            (home.get("window") and front.get("window") != home["window"])):
+        args = [home["pid"]] + ([home["window"]] if home.get("window") else [])
+        helper.call("activate", *args)
+        st = helper.call("status")
+    c = st.get("cursor") or {}
+    return float(c.get("x", 0)), float(c.get("y", 0))
+
+
 def run_steps(app: str, steps: List[Step], shot: dict, ask: Callable[..., bool] = None,
-              stop: Callable[[], bool] = lambda: False, pause: float = STEP_PAUSE) -> Tuple[int, str]:
+              stop: Callable[[], bool] = lambda: False, pause: float = STEP_PAUSE,
+              home: Optional[dict] = None) -> Tuple[int, str]:
     """Do an approved batch. Returns (steps done, why it stopped early or "")."""
     ask = ask or confirm
+    home = home or {}
     done = 0
-    st = helper.call("status")
-    c = st.get("cursor") or {}
-    expect = (float(c.get("x", 0)), float(c.get("y", 0)))
     try:
+        expect = refocus(home)
         for i, s in enumerate(steps, 1):
             st = _check_live(app, expect, stop)
             front_pid = (st.get("frontmost") or {}).get("pid")
@@ -678,6 +698,8 @@ def run_steps(app: str, steps: List[Step], shot: dict, ask: Callable[..., bool] 
                             audit("declined", app=app, do=s.do, target=s.target, hit=hit)
                             raise Halt(f"The user said no to clicking \"{hit}\". Leave it for them.")
                         audit("confirmed", app=app, do=s.do, target=s.target, hit=hit)
+                        expect = refocus(home)
+                        _check_live(app, expect, stop)
                 if s.do == "move":
                     helper.call("move", x, y)
                 elif s.do == "scroll":
@@ -702,6 +724,8 @@ def run_steps(app: str, steps: List[Step], shot: dict, ask: Callable[..., bool] 
                         audit("declined", app=app, do="key", keys=s.keys)
                         raise Halt(f"The user said no to pressing {s.keys}. Leave it for them.")
                     audit("confirmed", app=app, do="key", keys=s.keys)
+                    expect = refocus(home)
+                    _check_live(app, expect, stop)
                 helper.call("key", s.keycode, s.flags)
             elif s.do == "wait":
                 time.sleep(s.seconds)
@@ -791,7 +815,8 @@ def screen_actions(app: str, goal: str, actions: list) -> object:
         stop = _bus().screen_stop_requested
     except Exception:
         stop = lambda: False  # noqa: E731
-    done, why = run_steps(app, steps, shot, stop=stop)
+    home = {"pid": front.get("pid"), "window": front.get("window", "")}
+    done, why = run_steps(app, steps, shot, stop=stop, home=home)
     report = f"Did {done} of {len(steps)} steps." + (f" Stopped: {why}" if why else "")
     if _state.turn.halted:
         overlay.stop()
