@@ -5,6 +5,8 @@
     python -m jarvis --text     # type instead of talk (replies still spoken; add --mute to silence)
     python -m jarvis --hud      # also open the full-screen dashboard in your browser
     python -m jarvis --echo-cancel   # ignore what the Mac itself is playing (or JARVIS_ECHO_CANCEL=on)
+    python -m jarvis --screen-control   # let Jarvis see and (with approval) click and type (or JARVIS_SCREEN_CONTROL=on)
+    python -m jarvis --screen-test      # set up and check screen control's macOS permissions
 """
 from __future__ import annotations
 
@@ -61,6 +63,10 @@ def main() -> None:
     ap.add_argument("--camera-test", action="store_true", help="take one webcam snapshot (asks macOS for camera access)")
     ap.add_argument("--echo-cancel", action=argparse.BooleanOptionalAction, default=None,
                     help="subtract what the Mac is playing from the mic (default: JARVIS_ECHO_CANCEL, off)")
+    ap.add_argument("--screen-control", action=argparse.BooleanOptionalAction, default=None,
+                    help="let Jarvis see the screen and, with approval, click and type (default: JARVIS_SCREEN_CONTROL, off)")
+    ap.add_argument("--screen-test", action="store_true",
+                    help="check screen control: permissions, a test screenshot, the on-screen border")
     ap.add_argument("--echo-test", type=float, nargs="?", const=20, metavar="SECONDS",
                     help="record with music playing and compare raw vs echo-cancelled mic")
     args = ap.parse_args()
@@ -80,6 +86,18 @@ def main() -> None:
         if not vision.enabled():
             print(f"{DIM}The camera tool is still off for Jarvis; add JARVIS_CAMERA=on to .env to turn it on.{RESET}")
         return
+
+    if args.screen_test:
+        from .tools import screen
+        try:
+            print(screen.screen_test(interactive=sys.stdin.isatty()))
+        except Exception as e:
+            print(f"{YELLOW}{e}{RESET}")
+        return
+
+    if args.screen_control is not None:
+        from .tools import screen
+        screen.set_enabled(args.screen_control)
 
     if args.echo_test:
         from . import echo

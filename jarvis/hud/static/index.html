@@ -223,6 +223,17 @@ body::after { /* scanlines */
 .approve button.yes:hover { background: rgba(110, 242, 196, .12); }
 .approve button.no:hover { border-color: var(--red); color: var(--red); }
 
+/* screen control banner: shown while Jarvis is clicking and typing */
+.screen-banner { position: fixed; top: 0; left: 50%; transform: translateX(-50%); z-index: 9; display: none; gap: 14px; align-items: center;
+  font-family: var(--mono); font-size: 12px; letter-spacing: .08em; color: #fff; background: rgba(200, 30, 40, .92);
+  padding: 8px 10px 8px 16px; box-shadow: 0 0 40px rgba(255, 93, 108, .45); max-width: 92vw; }
+.screen-banner.open { display: flex; }
+.screen-banner i { width: 8px; height: 8px; border-radius: 50%; background: #fff; animation: blink 1s infinite; flex: none; }
+.screen-banner span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.screen-banner button { font-family: var(--mono); font-size: 12px; letter-spacing: .16em; text-transform: uppercase; cursor: pointer;
+  background: #fff; color: #b0141e; border: 0; padding: 6px 14px; flex: none; }
+body.screen-active .hud { box-shadow: inset 0 0 0 3px rgba(255, 93, 108, .8); }
+
 /* state colors */
 body[data-state="approval"] { --accent: var(--amber); }
 body[data-state="thinking"] { --accent: var(--amber); }
@@ -292,6 +303,10 @@ body[data-state="offline"] .hud { filter: saturate(.4); }
   </footer>
 </div>
 
+<div class="screen-banner" id="screenBanner" role="status" aria-live="polite">
+  <i></i><span id="screenText">Jarvis is controlling the screen</span><button id="screenStop">Stop</button>
+</div>
+
 <div class="approve-backdrop" id="approveBox" role="dialog" aria-modal="true" aria-labelledby="approveTitle">
   <div class="approve">
     <h3 id="approveTitle"><i></i>Jarvis needs your approval</h3>
@@ -339,6 +354,18 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "y" || e.key === "Y") { e.preventDefault(); e.stopImmediatePropagation(); answerApproval(true); }
   if (e.key === "n" || e.key === "N" || e.key === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); answerApproval(false); }
 }, true);
+
+/* ---------------- screen control ---------------- */
+function showScreen(s) {
+  const on = !!(s && s.active);
+  $("screenBanner").classList.toggle("open", on);
+  document.body.classList.toggle("screen-active", on);
+  if (on) $("screenText").textContent = s.text || "Jarvis is controlling the screen";
+}
+$("screenStop").onclick = async () => {
+  $("screenText").textContent = "Stopping…";
+  try { await fetch("/api/screen-stop", { method: "POST", headers: { "Content-Type": "application/json", "X-Jarvis-Token": TOKEN }, body: "{}" }); } catch {}
+};
 
 /* ---------------- clock ---------------- */
 function tick() {
@@ -540,7 +567,9 @@ function connect() {
         ev.tools.forEach((t) => addTool(t, false));
         for (const [k, v] of Object.entries(ev.panels)) PANELS[k]?.(v);
         if (ev.approval) showApproval(ev.approval); else hideApproval();
+        showScreen(ev.screen);
         break;
+      case "screen": showScreen(ev); break;
       case "approval": showApproval(ev); break;
       case "approval_done": hideApproval(ev.id); break;
       case "state": setState(ev.state); break;

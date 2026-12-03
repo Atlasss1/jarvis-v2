@@ -24,7 +24,7 @@ from claude_agent_sdk import (
 )
 
 from . import tools
-from .tools import memory, vision
+from .tools import memory, screen, vision
 
 MODEL = os.getenv("JARVIS_MODEL", "claude-opus-5-5")
 EFFORT = os.getenv("JARVIS_EFFORT", "low")  # low keeps spoken replies snappy; raise for harder tasks
@@ -47,7 +47,7 @@ rather than trying to do it live. \
 When the user shares something lasting about themselves, save it with the remember tool. \
 Shell commands, AppleScript and new calendar events ask the user for approval by themselves (out loud and \
 on screen), so you don't need to ask permission first as well; if they decline, accept it gracefully. \
-If a request is ambiguous and acting on a wrong guess would matter, ask one short question.{camera}{quiet}
+If a request is ambiguous and acting on a wrong guess would matter, ask one short question.{camera}{screen}{quiet}
 
 What you remember about the user:
 {facts}"""
@@ -56,6 +56,14 @@ What you remember about the user:
 CAMERA = """ \
 You can see through the Mac's webcam with the look tool, but only when the user explicitly asks you to look \
 or see something in their current request. Never look on your own initiative or to check who is around."""
+
+
+SCREEN = """ \
+Screen control is on: when the user asks you to look at their screen or do something on it (fill in a form, \
+click through a page), look with see_screen, then act with screen_actions in short batches, check the screenshot \
+you get back, and repeat. Batch related steps so the user approves fewer times. Never type passwords or payment \
+details; leave those fields for the user and say so. Before the final submit, send, buy or apply step, tell the \
+user what will be sent; the tool asks them to confirm that exact step. Never use the screen on your own initiative."""
 
 
 QUIET = """
@@ -111,6 +119,7 @@ class Brain:
             model=MODEL,
             effort=EFFORT,
             system_prompt=SYSTEM.format(facts=memory.facts_block(), camera=CAMERA if vision.enabled() else "",
+                                        screen=SCREEN if screen.enabled() else "",
                                         quiet=QUIET if stay_quiet_enabled() else ""),
             tools=BUILTIN,
             mcp_servers={"jarvis": server},
@@ -148,7 +157,11 @@ class Brain:
         """Send what the user said (or typed) and return Jarvis's reply. Check is_quiet() on the reply."""
         if not self.client:
             self.connect()
-        return self._run(self._ask(text, typed))
+        screen.begin_turn()  # fresh screen-control limits for each request
+        try:
+            return self._run(self._ask(text, typed))
+        finally:
+            screen.end_turn()  # and the "in control" border comes down when the reply is done
 
     async def _ask(self, text: str, typed: bool = False) -> str:
         now = datetime.now().strftime("%A %B %-d %Y, %-I:%M %p")

@@ -101,7 +101,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self._host_ok() or not self._token_ok(self.headers.get("X-Jarvis-Token", "")):
             return self._send(403, b"forbidden")
-        if self.path not in ("/api/command", "/api/approve"):
+        if self.path not in ("/api/command", "/api/approve", "/api/screen-stop"):
             return self._send(404, b"not found")
         try:
             length = min(int(self.headers.get("Content-Length", 0)), 10_000)
@@ -110,6 +110,9 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError
         except ValueError:
             return self._send(400, b"bad request")
+        if self.path == "/api/screen-stop":
+            bus.request_screen_stop()
+            return self._send(204)
         if self.path == "/api/approve":
             ok = bus.answer(str(body.get("id", "")), body.get("ok") is True)
             return self._send(204 if ok else 409)

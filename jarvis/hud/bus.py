@@ -23,6 +23,8 @@ class Bus:
         self.announcements: "queue.Queue[dict]" = queue.Queue()  # things Jarvis says on its own
         self.approval: Optional[dict] = None  # the approval request waiting for an answer, if any
         self._answers: Dict[str, bool] = {}
+        self.screen: Optional[dict] = None  # set while screen control is in charge (banner + Stop on the HUD)
+        self._screen_stop = False
 
     # ----- publishing -----
     def _send(self, event: dict) -> None:
@@ -94,11 +96,28 @@ class Bus:
     def answer_for(self, aid: str) -> Optional[bool]:
         return self._answers.get(aid)
 
+    # ----- screen control (see tools/screen.py) -----
+    def screen_status(self, active: bool, text: str = "") -> None:
+        self.screen = {"active": True, "text": text} if active else None
+        self._send({"type": "screen", "active": active, "text": text})
+
+    def request_screen_stop(self) -> bool:
+        """The HUD's Stop button. Returns False if screen control wasn't active."""
+        self._screen_stop = True
+        return self.screen is not None
+
+    def screen_stop_requested(self) -> bool:
+        return self._screen_stop
+
+    def clear_screen_stop(self) -> None:
+        self._screen_stop = False
+
     # ----- subscribing (one per open browser tab) -----
     def subscribe(self) -> "queue.Queue[dict]":
         q: "queue.Queue[dict]" = queue.Queue(maxsize=500)
         q.put({"type": "snapshot", "state": self.state, "messages": list(self.messages),
-               "tools": list(self.tools), "panels": dict(self.panels), "approval": self.approval})
+               "tools": list(self.tools), "panels": dict(self.panels), "approval": self.approval,
+               "screen": self.screen})
         with self._lock:
             self._subs.append(q)
         return q
