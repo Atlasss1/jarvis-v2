@@ -16,6 +16,7 @@ You talk; local Whisper transcribes; Claude (via the Claude Agent SDK) reasons a
 - **Tool use with human approval.** Shell commands, AppleScript and new calendar events require a yes/no. You can answer **by voice**, in the terminal, or on the dashboard; strict parsing means only a clear "yes" or "no" counts.
 - **Real Mac integration.** Apps, volume, battery, Calendar, Reminders, notes, Gmail (read + drafts only, never sends), weather, web search, long-term memory of facts about you.
 - **On-request vision.** "What do you see?" grabs a single webcam frame (PyAV/AVFoundation) and sends it to Claude. Off by default, rate-limited, never automatic.
+- **Screen control with guardrails in code.** On request, Jarvis looks at the screen and clicks, scrolls and types through a small Swift/CGEvent helper, in batches you approve. Submit/send/buy clicks need a separate yes (it reads the real button name via the Accessibility API), password and payment fields are refused, terminals and System Settings are off limits, and grabbing the mouse stops it. Off by default.
 - **Acoustic echo cancellation, from scratch.** A numpy AEC (GCC-PHAT delay estimation + partitioned-block frequency-domain adaptive filter + residual suppression) fed by a small Swift helper that taps all system audio via Core Audio, so Jarvis can hear you over music and ignores his own voice.
 - **HUD dashboard.** A local, token-protected web dashboard with a reactive "arc reactor" visual, calendar, reminders, weather, system stats, now-playing, headlines and a live tool-use feed.
 - **Automations.** Morning briefing, meeting/reminder heads-ups, an email watcher that only mentions important mail, and plain-English routines ("every weekday at 5pm remind me to stretch").
@@ -99,10 +100,11 @@ Run the tests:
 - Memory, notes, conversation logs, the dashboard token and any test captures are stored in `data/` (git-ignored).
 - The dashboard only listens on `127.0.0.1` and checks a per-run secret plus the Host header.
 - Jarvis can draft email but cannot send it. The camera is off unless you enable it and only fires when asked.
+- Screen control is off unless you enable it; each batch of clicks and keystrokes needs your approval, and it never types passwords or payment details (see the guide).
 
 ## Status & limitations
 
-A personal project, built for and tested on one Mac. Usage counts against your Claude plan's limits. Calendar listing via AppleScript can miss repeating events. Echo cancellation is experimental and off by default.
+A personal project, built for and tested on one Mac. Usage counts against your Claude plan's limits. Calendar listing via AppleScript can miss repeating events. Echo cancellation and screen control are experimental and off by default.
 
 ## License
 

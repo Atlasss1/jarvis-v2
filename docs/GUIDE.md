@@ -93,6 +93,7 @@ It runs inside a Terminal window so it keeps Terminal's microphone and automatio
 | Calendar | lists and adds events through the Calendar app (add your Google/iCloud account in System Settings › Internet Accounts). Adding an event asks first. |
 | Email | lists and reads Gmail, saves **drafts** you review and send yourself. Jarvis can't send email. |
 | Camera (off by default) | "What do you see?" takes one webcam snapshot and describes it. Only when you ask. |
+| Screen control (off by default) | Looks at your screen when you ask; clicks, scrolls, types and presses keys in batches you approve (e.g. filling out a web form). Never types passwords or payment details; submit/send/buy clicks need their own yes. |
 
 ### Email setup (optional)
 
@@ -138,6 +139,64 @@ the speakers sound at the mic and subtracts that. If anything goes wrong (helper
 helper stops), Jarvis says so in the terminal and goes back to the plain microphone.
 Wired headphones or AirPods need none of this; it's for the Mac's speakers or a speaker connected to the Mac.
 
+### Screen control (optional, experimental)
+
+Jarvis can look at your screen and, with your approval, click, scroll, type and press keys: "what's this error
+on my screen?", "fill out this job application with my details", "scroll down and click Next". It's **off**
+until you turn it on, and every batch of actions waits for your yes.
+
+**Setup (about 2 minutes):**
+
+1. Run `.venv/bin/python -m jarvis --screen-test` in Terminal.
+   - The first run compiles a small helper (`jarvis/native/jarvis_screen.swift`, about 20 s; needs the Xcode
+     command line tools, which echo cancellation already uses).
+   - macOS asks for two permissions for **Terminal** (or whichever app you run Jarvis in: iTerm, VS Code...):
+     - **Accessibility** (System Settings › Privacy & Security › Accessibility): lets it click and type, and
+       read what's under the mouse (button names, whether a field is a password field).
+     - **Screen & System Audio Recording** (Privacy & Security › Screen & System Audio Recording, the
+       *Screen & System Audio Recording* list, not "System Audio Recording Only"): lets it take screenshots.
+   - Turn both on, **quit Terminal completely** (Cmd+Q; macOS only applies them to a fresh start), reopen it and
+     run `--screen-test` again. It should say both are granted, save `data/screen-test.jpg`
+     (`open data/screen-test.jpg`), name the thing under your mouse, flash the red border for 3 seconds, and
+     offer to wiggle the mouse in a small square to prove control works.
+2. Turn it on: add `JARVIS_SCREEN_CONTROL=on` to `.env`, or start with `--screen-control`, or say
+   **"turn on screen control"** (that asks you to approve). "Turn off screen control" and "is screen control on?"
+   work any time. A voice "on" lasts until Jarvis restarts.
+
+**How it works:** Jarvis takes a screenshot of the main display (scaled to 1280 px wide, kept in memory only),
+decides on a short batch of steps (click this field, type this, press Tab, ...), and shows you the batch on screen
+and out loud. After you say yes it does them, takes a fresh screenshot to check the result, and plans the next
+batch. While it's in control a **red border and banner** show on screen (and on the dashboard, with a **Stop**
+button). **Move the mouse to stop it** at once; it won't pick up again until your next request.
+
+**Rules enforced in code** (`jarvis/tools/screen.py`), not just asked of the model:
+- **You approve each batch.** The approval shows every step, including the exact text it will type.
+- **The final step needs its own yes.** A click on anything that reads like Submit, Send, Buy, Pay, Place
+  order, Apply, Post, Confirm, Delete, Agree or Share (it reads the button's real name through Accessibility,
+  as well as Jarvis's own description), and any Return/Enter key press (except in a search box), asks you again
+  for that exact step, even inside an approved batch. Say no and it stops and leaves it to you.
+- **No passwords or payment info.** It refuses to type into password fields (macOS marks them as secure),
+  into fields labelled like card number, CVV, expiry date, PIN, bank, routing or account number, social security
+  number or one-time code, and refuses any text that looks like a card number (Luhn check) or one of the keys in
+  your `.env`.
+- **Off-limits apps:** terminals (typing there would reach the shell and skip `run_shell`'s approval), password
+  managers and Keychain, System Settings (where these permissions live), Script Editor/Automator/Shortcuts,
+  PayPal/Venmo/Cash App/Coinbase/Robinhood/Quicken. Set `JARVIS_SCREEN_APPS=Safari,Google Chrome` to allow
+  *only* those apps; the off-limits list still wins.
+- **Right window, right spot:** every step checks the approved app is still in front, and a click is refused if
+  the spot belongs to another app (the Dock, a notification, the menu bar icons). It can't press Cmd+Tab,
+  Cmd+Space or other app-switching, logout or force-quit shortcuts; it switches apps with `open_app`. It never
+  touches the Jarvis dashboard, and can't act while another approval is waiting.
+- **Look before acting:** coordinates must come from a screenshot taken during this request.
+- **Hard limits per request:** 12 approved batches, 60 actions, 15 per batch, 20 screenshots a minute.
+- **Live conversation only:** the night shift and routines can't use it.
+- **Audit log:** every step, approval, refusal and stop goes to `data/screen_actions.log` (typed text is logged
+  by length only).
+
+Limits worth knowing: only the main display; apps that don't expose accessibility info (some games, some
+Electron apps) can't be typed into, since Jarvis can't confirm a text field has focus; and it's slower than you,
+roughly 5 to 15 seconds per batch plus your approval.
+
 ## Settings (`.env`)
 
 | Variable | Default | |
@@ -153,6 +212,8 @@ Wired headphones or AirPods need none of this; it's for the Mac's speakers or a 
 | `JARVIS_CAMERA_DEVICE` | built-in camera | part of a camera's name, or its number from `--camera-test` |
 | `JARVIS_CAMERA_SAVE` | `off` | `on` keeps the latest snapshot in `data/camera/last.jpg` |
 | `JARVIS_ECHO_CANCEL` | `off` | `on` subtracts what the Mac is playing from the mic (see Echo cancellation) |
+| `JARVIS_SCREEN_CONTROL` | `off` | `on` lets Jarvis see the screen and, with your approval, click and type (see Screen control) |
+| `JARVIS_SCREEN_APPS` | any app not off limits | comma-separated app names screen control may drive, e.g. `Safari,Google Chrome` |
 | `JARVIS_VOICE_APPROVAL` | `on` | `off`: approvals only from the terminal or dashboard, not by voice |
 | `JARVIS_STAY_QUIET` | `on` | `off`: answer everything the mic hears, even if it doesn't sound like it's for Jarvis |
 
@@ -165,7 +226,8 @@ jarvis/
   voice.py     mic + silence detection, Whisper, `say`, wake word
   aec.py       echo canceller (numpy); echo.py runs it on the mic + system audio from native/jarvis_audio.swift
   brain.py     Claude Agent SDK client, system prompt; tools served as an in-process MCP server
-  tools/       mac, info, memory, calendar, mail, extras, automation, vision, hearing (each @tool registers itself)
+  tools/       mac, info, memory, calendar, mail, extras, automation, vision, hearing, screen (each @tool registers itself)
+  native/      Swift helpers, compiled on first use: jarvis_audio (mic + system audio), jarvis_screen (clicks, keys, overlay)
   hud/         event bus, local server, panel refreshers, static/index.html (the dashboard)
   auto/        scheduler, briefing/alerts/email/routines, night shift, presence detection
   login.py     start-at-login LaunchAgent
