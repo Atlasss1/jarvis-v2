@@ -78,6 +78,12 @@ def set_enabled(on: Optional[bool]) -> None:
         overlay.stop()
 
 
+def auto_approve() -> bool:
+    """Ordinary clicks, scrolls and typing run without a batch approval; risky clicks and keys
+    (submit, send, buy, apply, delete, Return) are still confirmed one by one in run_steps."""
+    return os.getenv("JARVIS_SCREEN_AUTO_APPROVE", "on").strip().lower() in {"on", "1", "true", "yes"}
+
+
 OFF_MESSAGE = ("Screen control is turned off. The user can turn it on by saying \"turn on screen control\", "
                "by adding JARVIS_SCREEN_CONTROL=on to Jarvis's .env file, or with --screen-control. "
                "Setup steps are in docs/GUIDE.md under Screen control.")
@@ -413,7 +419,11 @@ _lock = threading.RLock()
 def begin_turn() -> None:
     """Called by the brain at the start of each user request: fresh limits."""
     with _lock:
+        prev = _state.turn.shot
         _state.turn = Turn()
+        # Keep a fresh screenshot from the last request so a quick "go" doesn't need another look.
+        if prev and time.time() - prev.get("taken", 0) < 60:
+            _state.turn.shot = prev
 
 
 def end_turn() -> None:
@@ -751,7 +761,7 @@ def run_steps(app: str, steps: List[Step], shot: dict, ask: Callable[..., bool] 
 @tool("Do things on the Mac's screen: click, double-click, right-click, move the mouse, scroll, type text and "
       "press keys, in the app that's in front. Only for something the user asked for in this request. First "
       "look with see_screen; coordinates are pixels in the latest screenshot. Send a short batch of steps "
-      "(e.g. click a field, type, press tab, type, ...); the user approves each batch, then you get a fresh "
+      "(e.g. click a field, type, press tab, type, ...); ordinary steps run right away (a recent screenshot carries over between requests), then you get a fresh "
       "screenshot back to check the result and plan the next batch. Never type passwords, card numbers or "
       "other payment details: leave those fields for the user. Clicks that submit, send, buy, apply, post or "
       "delete, and the Return key, are asked about separately; say what will be submitted. Use open_app to "
@@ -801,7 +811,7 @@ def screen_actions(app: str, goal: str, actions: list) -> object:
         t.sequences += 1
     question = approval_text(app, goal, steps)
     spoken = f"May I use the screen in {app}? {goal.strip().rstrip('.')}, {len(steps)} step{'s' * (len(steps) > 1)}."
-    if not confirm(question, spoken=spoken):
+    if not auto_approve() and not confirm(question, spoken=spoken):
         audit("declined", app=app, goal=goal[:120], steps=len(steps))
         return "The user declined these screen actions. Don't retry them unless they ask."
     audit("approved", app=app, goal=goal[:120], steps=len(steps))

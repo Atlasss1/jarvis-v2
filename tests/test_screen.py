@@ -1,3 +1,5 @@
+import os
+os.environ.setdefault("JARVIS_SCREEN_AUTO_APPROVE", "off")  # these tests cover the batch approval path
 """Screen control checks. They use a fake helper, so nothing really clicks, types or takes a screenshot.
 
 Run:  python -m unittest discover -s tests -t .
@@ -286,6 +288,7 @@ class FlowTest(ScreenTestCase):
             {"do": "type", "target": "First name field", "text": "McKade"}]
 
     def test_must_look_first(self):
+        screen._state.turn.shot = None  # no screenshot carried over from an earlier request
         out = self.text(self.act(self.FORM))
         self.assertIn("see_screen", out)
         self.assertEqual(self.helper.calls, [])
