@@ -199,6 +199,59 @@ body::after { /* scanlines */
 .msg.auto .body { border-left: 2px solid rgba(110, 242, 196, .5); padding-left: 10px; }
 .msg.quiet .body { opacity: .75; }
 
+
+/* ---------- visuals stage (hud/visuals.py, static/visuals.js): one holographic panel over the reactor ---------- */
+.stage { position: absolute; inset: 2% 3% 9%; display: grid; place-items: center; pointer-events: none; z-index: 2; }
+body.vis-on #reactor { opacity: .28; filter: blur(1px); transition: opacity .5s, filter .5s; }
+#reactor { transition: opacity .5s, filter .5s; }
+.vis {
+  grid-area: 1 / 1; position: relative; width: min(860px, 100%); max-height: 100%; display: flex; flex-direction: column;
+  background: linear-gradient(180deg, rgba(8, 30, 44, .82), rgba(4, 14, 22, .88)); border: 1px solid var(--line-strong);
+  box-shadow: 0 0 0 1px rgba(70,217,255,.08), 0 0 40px rgba(70,217,255,.18), inset 0 0 60px rgba(70,217,255,.06);
+  clip-path: polygon(0 0, 100% 0, 100% 0, 0 0); opacity: 0; transform: scale(.96);
+  transition: clip-path .55s cubic-bezier(.7,0,.2,1), opacity .3s, transform .55s cubic-bezier(.2,.8,.2,1);
+}
+.vis.in { clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%); opacity: 1; transform: none; }
+.vis.out { clip-path: polygon(0 50%, 100% 50%, 100% 50%, 0 50%); opacity: 0; transition-duration: .4s; }
+.vis::before, .vis::after { content: ""; position: absolute; width: 22px; height: 22px; border: 2px solid var(--cyan); pointer-events: none; }
+.vis::before { top: -2px; left: -2px; border-right: 0; border-bottom: 0; } .vis::after { bottom: -2px; right: -2px; border-left: 0; border-top: 0; }
+.vis-head { display: flex; align-items: center; gap: 14px; padding: 12px 18px 10px; border-bottom: 1px solid var(--line); }
+.vis-head h3 { font-size: 21px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: var(--cyan); text-shadow: 0 0 14px rgba(70,217,255,.45); }
+.vis-code { font-family: var(--mono); font-size: 10.5px; letter-spacing: .2em; color: var(--muted); border: 1px solid var(--line); padding: 2px 7px; }
+.vis-blink { margin-left: auto; width: 9px; height: 9px; border-radius: 50%; background: var(--mint); box-shadow: 0 0 10px var(--mint); animation: blink 1.2s infinite; }
+.vis-body { padding: 18px 22px; min-height: 0; overflow: hidden; display: grid; place-items: center; }
+.vis-body svg { width: 100%; height: auto; max-height: 52vh; overflow: visible; }
+.vis-body img { max-width: 100%; max-height: 52vh; display: block; filter: drop-shadow(0 0 18px rgba(70,217,255,.25)); }
+.vis-cap { font-family: var(--mono); font-size: 13px; letter-spacing: .08em; color: var(--text); padding: 0 22px 16px; opacity: .85; }
+.vis-scan { position: absolute; left: 0; right: 0; height: 60px; top: -60px; pointer-events: none;
+  background: linear-gradient(180deg, transparent, rgba(70,217,255,.12), transparent); animation: vis-scan 3.2s linear infinite; }
+@keyframes vis-scan { to { top: 100%; } }
+@keyframes vis-draw { to { stroke-dashoffset: 0; } }
+@keyframes vis-rise { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+@keyframes vis-in { from { opacity: 0; transform: translateX(-14px); } to { opacity: 1; transform: none; } }
+.vis-title { font-size: clamp(34px, 5vw, 62px); font-weight: 700; letter-spacing: .22em; text-align: center; color: var(--cyan);
+  text-shadow: 0 0 26px rgba(70,217,255,.6); animation: vis-in .8s .25s both; }
+.vis-sub { font-family: var(--mono); font-size: 15px; letter-spacing: .3em; text-transform: uppercase; color: var(--mint); text-align: center; margin-top: 10px; animation: vis-in .8s .6s both; }
+.vis-bullets ul { list-style: none; display: flex; flex-direction: column; gap: 10px; width: 100%; }
+.vis-bullets li { display: flex; gap: 16px; align-items: baseline; font-size: 21px; padding: 8px 12px; border-left: 2px solid var(--cyan);
+  background: linear-gradient(90deg, rgba(70,217,255,.08), transparent); opacity: 0; animation: vis-in .5s calc(.35s + var(--d) * .45s) both; }
+.vis-bullets li b { font-family: var(--mono); font-size: 13px; color: var(--cyan); font-weight: 500; }
+.vis .chart .grid { stroke: rgba(70,217,255,.12); stroke-width: 1; }
+.vis .chart .axis { stroke: var(--cyan-dim); stroke-width: 1.5; }
+.vis .chart .tick, .vis .chart .legend, .vis .chart .axis-label { fill: var(--muted); font-family: var(--mono); font-size: 13px; }
+.vis .chart .tick.xl { fill: var(--text); font-size: 14px; }
+.vis .chart .bar { fill: var(--c); fill-opacity: .75; stroke: var(--c); transform-box: fill-box; transform-origin: bottom; animation: vis-rise .7s calc(.3s + var(--d) * .12s) cubic-bezier(.2,.8,.2,1) both; filter: drop-shadow(0 0 6px var(--c)); }
+.vis .chart .val { fill: var(--text); font-family: var(--mono); font-size: 13px; opacity: 0; animation: vis-in .4s calc(.8s + var(--d) * .12s) both; }
+.vis .chart .line { fill: none; stroke: var(--c); stroke-width: 3; filter: drop-shadow(0 0 6px var(--c)); }
+.vis .chart .dot { fill: var(--bg); stroke: var(--c); stroke-width: 2; opacity: 0; animation: vis-in .3s calc(.9s + var(--d) * .1s) both; }
+.vis-src, .vis-wait { font-family: var(--mono); font-size: 12px; color: var(--muted); white-space: pre-wrap; }
+/* present mode (?present, or press P): only the top bar, the reactor and the stage, for filming explainers */
+body.present .hud { grid-template-columns: 0 1fr 0; grid-template-rows: 58px minmax(0, 1fr) 0; column-gap: 0; }
+body.present .col, body.present .bottom { display: none; }
+body.present .vis { width: min(1180px, 100%); }
+body.present .vis-body svg { max-height: 62vh; }
+body.present .vis-body img { max-height: 62vh; }
+
 /* approval card */
 .approve-backdrop { position: fixed; inset: 0; background: rgba(2, 5, 9, .72); backdrop-filter: blur(3px); display: none; place-items: center; z-index: 10; }
 .approve-backdrop.open { display: grid; }
@@ -281,6 +334,7 @@ body[data-state="offline"] .hud { filter: saturate(.4); }
   <main class="core">
     <div class="reactor-wrap">
       <canvas id="reactor"></canvas>
+      <div class="stage" id="stage" aria-live="polite"></div>
       <div class="reactor-label"><div class="s" id="coreState">offline</div></div>
     </div>
     <p class="reply dim" id="reply">Standing by.</p>
@@ -319,6 +373,7 @@ body[data-state="offline"] .hud { filter: saturate(.4); }
   </div>
 </div>
 
+<script src="/visuals.js"></script>
 <script>
 const TOKEN = "{{TOKEN}}";
 const $ = (id) => document.getElementById(id);
@@ -386,7 +441,9 @@ document.addEventListener("keydown", (e) => {
   if (e.target.tagName === "INPUT") return;
   if (e.key === "/") { e.preventDefault(); $("cmd").focus(); }
   if (e.key === "f" || e.key === "F") toggleFs();
+  if (e.key === "p" || e.key === "P") document.body.classList.toggle("present");  // filming layout (hud/visuals.py)
 });
+if (new URLSearchParams(location.search).has("present")) document.body.classList.add("present");
 
 /* ---------------- state ---------------- */
 let state = "offline", level = 0;
@@ -568,7 +625,9 @@ function connect() {
         for (const [k, v] of Object.entries(ev.panels)) PANELS[k]?.(v);
         if (ev.approval) showApproval(ev.approval); else hideApproval();
         showScreen(ev.screen);
+        window.HudVisuals?.show(ev.visual || null, TOKEN);
         break;
+      case "visual": window.HudVisuals?.show(ev.visual, TOKEN); break;
       case "screen": showScreen(ev); break;
       case "approval": showApproval(ev); break;
       case "approval_done": hideApproval(ev.id); break;

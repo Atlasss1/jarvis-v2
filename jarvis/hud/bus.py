@@ -24,6 +24,7 @@ class Bus:
         self.approval: Optional[dict] = None  # the approval request waiting for an answer, if any
         self._answers: Dict[str, bool] = {}
         self.screen: Optional[dict] = None  # set while screen control is in charge (banner + Stop on the HUD)
+        self.current_visual: Optional[dict] = None  # the HUD visual on stage, if any (see hud/visuals.py)
         self._screen_stop = False
 
     # ----- publishing -----
@@ -59,6 +60,11 @@ class Bus:
     def panel(self, name: str, data) -> None:
         self.panels[name] = data
         self._send({"type": "panel", "name": name, "data": data})
+
+    def visual(self, data: Optional[dict]) -> None:
+        """Put a visual on the HUD's stage (None clears it). See hud/visuals.py for the shapes."""
+        self.current_visual = data
+        self._send({"type": "visual", "visual": data})
 
     # ----- announcements (briefings, alerts, routine results) -----
     def announce(self, text: str, kind: str = "note", speak: bool = True) -> None:
@@ -117,7 +123,7 @@ class Bus:
         q: "queue.Queue[dict]" = queue.Queue(maxsize=500)
         q.put({"type": "snapshot", "state": self.state, "messages": list(self.messages),
                "tools": list(self.tools), "panels": dict(self.panels), "approval": self.approval,
-               "screen": self.screen})
+               "screen": self.screen, "visual": self.current_visual})
         with self._lock:
             self._subs.append(q)
         return q

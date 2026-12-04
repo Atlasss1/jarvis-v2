@@ -35,7 +35,8 @@ def _token() -> str:
 
 TOKEN = _token()
 TYPES = {".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8",
-         ".js": "text/javascript; charset=utf-8", ".svg": "image/svg+xml"}
+         ".js": "text/javascript; charset=utf-8", ".svg": "image/svg+xml", ".json": "application/json",
+         ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp"}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -66,6 +67,8 @@ class Handler(BaseHTTPRequestHandler):
         path = self.path.split("?")[0]
         if path == "/events":
             return self._events()
+        if path.startswith("/visual-file/"):
+            return self._visual_file(path.rsplit("/", 1)[1])
         name = "index.html" if path in ("/", "") else path.lstrip("/")
         file = (STATIC / name).resolve()
         if STATIC.resolve() not in file.parents or not file.is_file():
@@ -74,6 +77,18 @@ class Handler(BaseHTTPRequestHandler):
         if file.name == "index.html":
             body = body.replace(b"{{TOKEN}}", TOKEN.encode())
         self._send(200, body, TYPES.get(file.suffix, "application/octet-stream"))
+
+    def _visual_file(self, vid: str):
+        """An image Jarvis put on the HUD stage (hud/visuals.py registers it). Needs the token,
+        because <img> can't send headers it comes as ?token=."""
+        from . import visuals
+        query = dict(p.split("=", 1) for p in self.path.partition("?")[2].split("&") if "=" in p)
+        if not self._token_ok(query.get("token", "")):
+            return self._send(403, b"forbidden")
+        file = visuals.FILES.get(vid)
+        if not file or not file.is_file():
+            return self._send(404, b"not found")
+        self._send(200, file.read_bytes(), visuals.IMAGE_TYPES.get(file.suffix.lower(), "application/octet-stream"))
 
     def _events(self):
         query = dict(p.split("=", 1) for p in self.path.partition("?")[2].split("&") if "=" in p)

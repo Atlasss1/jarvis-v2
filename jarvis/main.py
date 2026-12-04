@@ -192,6 +192,8 @@ def main() -> None:
             bus.set_state("thinking")
 
     tools.set_confirm(confirm)
+    from .hud import visuals
+    visuals.set_speaker(mouth.say)  # present_visuals speaks each line in step with its HUD visual
     brain = Brain(on_tool=on_tool)
     inp = Input(args, ears)
 
