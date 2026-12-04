@@ -68,6 +68,14 @@ def delete_note(index: int) -> str:
     return f"Deleted note: {removed['text']}"
 
 
+@tool("Search notes from past conversations with the user (topics, decisions, pending items), newest first. "
+      "The latest few are already in your instructions; use this for older ones. Empty search lists the latest.",
+      {"search": {"type": "string"}})
+def recall_conversations(search: str) -> str:
+    from .. import convo_memory
+    return convo_memory.search(search)
+
+
 @tool("Create a reminder in the macOS Reminders app (syncs to iPhone). "
       "due is local time 'YYYY-MM-DD HH:MM', or empty for no due date.",
       {"title": {"type": "string"}, "due": {"type": "string"}})
