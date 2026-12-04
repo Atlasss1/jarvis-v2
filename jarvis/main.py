@@ -142,8 +142,22 @@ def main() -> None:
             from .hud import panels
             panels.refresh(REFRESH[name])
 
+    remote = None  # the Discord bridge, if it's set up (started below)
+
     def confirm(question: str, spoken: str = "") -> bool:
-        """Ask before something risky. Answerable with y/n in the terminal, the HUD's buttons, or (in voice
+        """Ask before something risky. A request that came from Discord is approved in Discord only (never
+        by voice, the terminal or the HUD, never automatically). Otherwise see confirm_here."""
+        from .discord_bridge import confirm_for_turn
+        if tools.remote_turn() == "discord":
+            print(f"\n{YELLOW}⚠  {question}{RESET}\n{DIM}(asked in Discord){RESET}")
+            bus.tool("discord_approval", {"question": question[:300]})
+            ok = confirm_for_turn(question, spoken, confirm_here, remote)
+            print(f"{DIM}Discord approval: {'yes' if ok else 'no'}{RESET}")
+            return ok
+        return confirm_for_turn(question, spoken, confirm_here, remote)
+
+    def confirm_here(question: str, spoken: str = "") -> bool:
+        """Ask at the Mac. Answerable with y/n in the terminal, the HUD's buttons, or (in voice
         mode) out loud: see approval.py."""
         from . import approval
         print(f"\n{YELLOW}⚠  {question}{RESET}")
@@ -195,7 +209,47 @@ def main() -> None:
     from .hud import visuals
     visuals.set_speaker(mouth.say)  # present_visuals speaks each line in step with its HUD visual
     brain = Brain(on_tool=on_tool)
+    brain_lock = threading.Lock()  # the voice loop and Discord take turns with the one brain
     inp = Input(args, ears)
+
+    def handle_discord(text: str) -> str:
+        """A message from the owner on Discord (runs on the bridge's worker thread): the same brain and
+        tools as voice, with a text reply. Logged like any conversation, so conversation memory has it."""
+        print(f"\n{DIM}you (discord):{RESET} {text}")
+        bus.message("user", text, kind="discord")
+        convo_memory.touch()  # (not presence.touch(): he's away from the Mac, so night shift etc. carry on)
+        cmd = text.lower().strip(" .!?")
+        if cmd in QUIT:
+            reply = "I can only be shut down at the Mac. Everything else works from here."
+        elif cmd in {"reset", "new conversation", "start over"}:
+            convo_memory.catch_up_in_background(final=True)
+            with brain_lock:
+                brain.close()
+            reply = "Conversation cleared."
+        else:
+            with brain_lock:
+                tools.set_remote_turn("discord")
+                try:
+                    reply = brain.ask(text, typed=True, via="discord")
+                except NotSignedIn:
+                    reply = "I'm not signed in to Claude on the Mac. At the Mac, run: .venv/bin/python -m jarvis --login"
+                except Exception as e:
+                    print(f"{DIM}error: {e}{RESET}")
+                    reply = "Something went wrong reaching Claude. Details are in the terminal on the Mac."
+                    brain.close()  # reconnects on the next request
+                finally:
+                    tools.set_remote_turn(None)
+            if is_quiet(reply):
+                reply = "(I had nothing to add to that.)"
+        print(f"{CYAN}jarvis (discord):{RESET} {reply}\n")
+        bus.message("jarvis", reply, kind="discord")
+        return reply
+
+    from . import discord_bridge
+    remote = discord_bridge.start_from_env(handle_discord, log=lambda s: print(f"{DIM}{s}{RESET}", flush=True),
+                                           idle_seconds=presence.idle_seconds)
+    if remote:
+        bus.on_announce(remote.notify)  # night shift done, routines, alerts: DMed while you're away
 
     def deliver() -> None:
         """Say queued announcements (briefing, alerts, routine results) and let the brain know about them."""
@@ -246,11 +300,13 @@ def main() -> None:
             break
         if cmd in {"reset", "new conversation", "start over"}:
             convo_memory.catch_up_in_background(final=True)  # keep a short note of what was cleared
-            brain.close()  # reconnects on the next request, by when that note is usually written
+            with brain_lock:
+                brain.close()  # reconnects on the next request, by when that note is usually written
             print(f"{DIM}(conversation cleared){RESET}")
             continue
 
         bus.set_state("thinking")
+        brain_lock.acquire()  # waits if a Discord request is being answered
         try:
             reply = brain.ask(heard, typed=inp.source != "voice")
         except NotSignedIn:
@@ -266,6 +322,8 @@ def main() -> None:
             print(f"{DIM}error: {e}{RESET}")
             reply = "Something went wrong reaching Claude. Details are in the terminal."
             brain.reset()
+        finally:
+            brain_lock.release()
         if is_quiet(reply):  # that wasn't meant for Jarvis (someone else, the TV…): say nothing, keep listening
             print(f"{DIM}jarvis: (not for me, staying quiet){RESET}\n")
             bus.message("jarvis", "(stayed quiet: that didn't sound like it was for me)", kind="ignored")
@@ -277,7 +335,10 @@ def main() -> None:
         mouth.say(reply)
         bus.set_state("idle")
 
-    brain.close()
+    if remote:
+        remote.stop()
+    with brain_lock:
+        brain.close()
     saving = convo_memory.save_on_quit()  # summarize this conversation while saying goodbye
     print(f"{CYAN}Goodbye.{RESET}")
     mouth.say("Goodbye.")

@@ -3,4 +3,5 @@ faster-whisper>=1.2
 sounddevice>=0.5
 numpy
 python-dotenv
+discord.py>=2.4   # only needed for the Discord bridge (DISCORD_BOT_TOKEN in .env)
 openwakeword>=0.6  # only needed for --wake
