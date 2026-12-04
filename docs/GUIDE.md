@@ -199,6 +199,26 @@ Limits worth knowing: only the main display; apps that don't expose accessibilit
 Electron apps) can't be typed into, since Jarvis can't confirm a text field has focus; and it's slower than you,
 roughly 5 to 15 seconds per batch plus your approval.
 
+## Speech recognition
+
+Jarvis transcribes locally with Whisper (`faster-whisper`, model `base.en` unless `JARVIS_WHISPER` says otherwise).
+Whisper guesses unusual words from sound alone, so names come out wrong ("Hey Jonas", "bamboo lab", "Chad GBT").
+Three things help, and the first two are on by default:
+
+- **Vocabulary prompt.** Before each transcription Whisper is primed with a short line such as
+  "Hey Jarvis. Jarvis, Prompt to Play, Godot, Bambu Lab, ESP32, ChatGPT, … Knight to c3, bishop takes e5." Add your
+  own words with `JARVIS_STT_VOCAB` or `data/stt_vocab.txt`. In testing this took "Jarvis" from 12/15 to 15/15
+  right, with no made-up words on music or silence.
+- **Small fixes** (`jarvis/stt.py`) for misses that still slip through. They only fire in narrow contexts: "Hey
+  drivers," / "Drivers, …" at the start → Jarvis, "bamboo lab" → Bambu Lab, "Chad GBT" → ChatGPT, "night to f3" →
+  knight, "sea three" → c3. "My printer drivers stopped working" is left alone.
+- **A bigger model.** `JARVIS_WHISPER=small.en` (about 250 MB download, roughly 2 to 3 times slower than base on
+  the CPU) or, on the Apple GPU, `JARVIS_STT_BACKEND=mlx` with `large-v3-turbo` (after `.venv/bin/pip install
+  mlx-whisper`; 1.6 GB download, about 2 GB of RAM while running). Try them on your own voice first:
+  `~/jarvis-nightshift/projects/stt-upgrade/my_voice_test.py`.
+
+The startup log shows what's in use, e.g. `Speech: base.en (faster-whisper) on cpu, beam 5, vocabulary prompt on, fixes on`.
+
 ## Settings (`.env`)
 
 | Variable | Default | |
@@ -206,7 +226,13 @@ roughly 5 to 15 seconds per batch plus your approval.
 | `JARVIS_MODEL` | `claude-opus-5-5` | |
 | `JARVIS_EFFORT` | `low` | `medium`/`high` think harder but answer slower |
 | `JARVIS_VOICE` | `Daniel` | any voice from `say -v '?'`; download nicer ones in System Settings › Accessibility › Spoken Content |
-| `JARVIS_WHISPER` | `base.en` | `tiny.en` is faster, `small.en` more accurate |
+| `JARVIS_WHISPER` | `base.en` | speech model: `small.en` is more accurate, `large-v3-turbo` most accurate but slower on CPU (see Speech recognition) |
+| `JARVIS_STT_BACKEND` | `faster-whisper` | `mlx`: MLX Whisper on the Apple GPU (needs `pip install mlx-whisper`; model `turbo` by default) |
+| `JARVIS_STT_DEVICE` | `cpu` | `mps`: try faster-whisper's experimental Apple GPU backend (falls back to CPU) |
+| `JARVIS_STT_BEAM` | `5` | `1` is a little faster, `5` a little more accurate |
+| `JARVIS_STT_PROMPT` | `on` | `off` stops priming Whisper with your vocabulary |
+| `JARVIS_STT_VOCAB` | | extra words to prime with, comma separated, e.g. `Common Plate,MyoWare` (also `data/stt_vocab.txt`, one per line) |
+| `JARVIS_STT_FIXES` | `on` | `off` stops the small transcript fixes ("Hey drivers," → "Hey Jarvis,") |
 | `JARVIS_CITY` | where you live, from memory | dashboard weather, e.g. `Denver, Colorado` |
 | `JARVIS_UNITS` | `fahrenheit` | or `celsius` |
 | `JARVIS_HUD_PORT` | `8765` | |

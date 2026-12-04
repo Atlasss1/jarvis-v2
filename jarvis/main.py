@@ -53,7 +53,7 @@ def main() -> None:
     ap.add_argument("--wake", action="store_true", help='hands-free: wait for "Hey Jarvis"')
     ap.add_argument("--mute", action="store_true", help="don't speak replies")
     ap.add_argument("--voice", default=os.getenv("JARVIS_VOICE", "Daniel"), help="macOS voice (see `say -v '?'`)")
-    ap.add_argument("--whisper", default=os.getenv("JARVIS_WHISPER", "base.en"), help="tiny.en/base.en/small.en")
+    ap.add_argument("--whisper", default=os.getenv("JARVIS_WHISPER", "base.en"), help="speech model: base.en, small.en, large-v3-turbo… (see docs/GUIDE.md › Speech recognition)")
     ap.add_argument("--login", action="store_true", help="sign in with your Claude subscription")
     ap.add_argument("--hud", action="store_true", help="open the dashboard in your browser")
     ap.add_argument("--hud-port", type=int, default=int(os.getenv("JARVIS_HUD_PORT", "8765")))
