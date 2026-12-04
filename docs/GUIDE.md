@@ -51,6 +51,41 @@ Weather uses `JARVIS_CITY` from `.env`, or else where you've told Jarvis you liv
 
 The server only listens on your Mac, and each run uses a fresh secret key built into the page, so other websites can't read the dashboard or send Jarvis commands.
 
+### HUD visuals
+
+While Jarvis explains something visual, it can put a holographic panel over the reactor: a diagram, a chart, a picture or 3D render, a bullet card, or a title card. The panel unfolds, diagram lines draw themselves in, bullets type in one by one and chart bars grow. One visual is up at a time. A new one replaces the old one, and **Esc** clears it. Just ask: "show me how the EMG control works", "chart the torque", "put the parts list up".
+
+| Kind | Content |
+|---|---|
+| `title` | a big title card (content = subtitle) |
+| `bullets` | up to 8 lines |
+| `svg` | SVG markup, or a file in `jarvis/hud/static/visuals/` such as `visuals/exo/emg_flow.svg` |
+| `mermaid` | Mermaid diagram source, drawn in the browser. Needs internet the first time (jsdelivr). If that fails, the source is shown instead |
+| `chart` | `{"type": "bar" or "line", "labels": [...], "series": [{"name", "values"}], "unit", "y_label"}` |
+| `image` | a picture or render: a file in `static/visuals/`, `data/visuals/`, `~/jarvis-nightshift/projects/exoskeleton/`, or a folder you list in `JARVIS_VISUAL_DIRS` |
+
+**Scripted explainers (filming in one take).** A *sheet* in `jarvis/hud/sheets/<name>.json` is a list of beats. Each beat is `{"say": "...", "visual": {kind, title, content, caption}}`. Playing it shows each visual, waits about 0.6 s for the panel to unfold, then Jarvis speaks the line and moves on to the next beat. The voice drives the timing, so the visuals stay in step. There are two ways to play one:
+- Ask Jarvis: "present the exoskeleton explainer". That's the `present_visuals` tool. It only plays when you ask.
+- Play it on its own, without starting Jarvis:
+  ```
+  .venv/bin/python -m jarvis.hud.present --list
+  .venv/bin/python -m jarvis.hud.present exo_explainer             # opens the HUD, waits for it, 5 s countdown, then plays with Jarvis's voice
+  .venv/bin/python -m jarvis.hud.present exo_explainer --no-voice  # visuals only, timed by word count (for your own voiceover)
+  ```
+
+**Present mode for filming.** Press **P** on the HUD, or open it with `?present` (the presenter does this for you). It hides the side and bottom panels so it's just the top bar, the reactor and a bigger stage. Press **F** for full screen.
+
+**Sheets included:**
+- **`exo_explainer`** (7 beats, about 60 s): the Mark I segment from the exoskeleton README §12. Title, then the EMG flow diagram, the elbow-assist diagram, a torque chart, the safety card, the gym-test diagram and a closing title.
+- **`exo_build_overview`** (4 beats): the priority-1 order list, the wiring and kill-chain diagram, the proportional-control chart and the Holo-Viewer concept render.
+
+**To make your own:** copy a sheet, put SVGs or images in `static/visuals/`, and run `python -m unittest tests.test_visuals`. It checks every sheet and file.
+
+**Safety:**
+- **SVG is cleaned twice,** on the server and in the page. Scripts, event handlers, `foreignObject` and external links are removed.
+- **Images outside `static/visuals/` come only from the allowed folders.** Each is served under a random id that needs the dashboard's secret key.
+- **Night shift and routines don't get these tools.** They aren't in the safe tool set, so only you, talking to Jarvis, can put visuals up or play a sheet.
+
 ## Automations
 
 While Jarvis is running it also works on its own. Announcements are spoken at a safe moment (never while it's listening to you) and show on the dashboard marked "auto". During the night window they stay quiet and are saved for the morning briefing. Change any setting by asking Jarvis ("move my briefing to 8", "turn off email alerts"), or with the `automation_settings` tool.
@@ -215,6 +250,7 @@ roughly 5 to 15 seconds per batch plus your approval.
 | `JARVIS_CAMERA_SAVE` | `off` | `on` keeps the latest snapshot in `data/camera/last.jpg` |
 | `JARVIS_ECHO_CANCEL` | `off` | `on` subtracts what the Mac is playing from the mic (see Echo cancellation) |
 | `JARVIS_SCREEN_CONTROL` | `off` | `on` lets Jarvis see the screen and, with your approval, click and type (see Screen control) |
+| `JARVIS_VISUAL_DIRS` | none | extra folders (colon-separated) the HUD may show images from |
 | `JARVIS_SCREEN_APPS` | any app not off limits | comma-separated app names screen control may drive, e.g. `Safari,Google Chrome` |
 | `JARVIS_VOICE_APPROVAL` | `on` | `off`: approvals only from the terminal or dashboard, not by voice |
 | `JARVIS_STAY_QUIET` | `on` | `off`: answer everything the mic hears, even if it doesn't sound like it's for Jarvis |
@@ -228,9 +264,10 @@ jarvis/
   voice.py     mic + silence detection, Whisper, `say`, wake word
   aec.py       echo canceller (numpy); echo.py runs it on the mic + system audio from native/jarvis_audio.swift
   brain.py     Claude Agent SDK client, system prompt; tools served as an in-process MCP server
-  tools/       mac, info, memory, calendar, mail, extras, automation, vision, hearing, screen (each @tool registers itself)
+  tools/       mac, info, memory, calendar, mail, extras, automation, vision, hearing, screen, visuals (each @tool registers itself)
   native/      Swift helpers, compiled on first use: jarvis_audio (mic + system audio), jarvis_screen (clicks, keys, overlay)
-  hud/         event bus, local server, panel refreshers, static/index.html (the dashboard)
+  hud/         event bus, local server, panel refreshers, static/index.html (the dashboard);
+               visuals.py + static/visuals.js (HUD visuals), sheets/ (scripted explainers), present.py
   auto/        scheduler, briefing/alerts/email/routines, night shift, presence detection
   login.py     start-at-login LaunchAgent
 ```
