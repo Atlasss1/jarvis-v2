@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 420" font-family="Chakra Petch, Avenir Next Condensed, sans-serif">
+  <defs>
+    <marker id="a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#ffb547"/></marker>
+  </defs>
+  <g fill="none" stroke="#46d9ff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+    <!-- upper arm (vertical) -->
+    <path d="M250 40 C236 120 236 200 246 260"/>
+    <path d="M318 40 C330 120 332 200 322 262"/>
+    <!-- forearm (horizontal, curling) -->
+    <path d="M300 300 C380 300 470 296 560 290"/>
+    <path d="M300 236 C380 240 470 252 560 262"/>
+    <!-- hand + dumbbell -->
+    <path d="M560 262 C585 262 600 270 600 280 C600 290 585 292 560 290"/>
+    <rect x="612" y="236" width="18" height="90" rx="4"/><rect x="680" y="236" width="18" height="90" rx="4"/>
+    <path d="M630 281 H680" stroke-width="6"/>
+    <!-- brace struts -->
+    <path d="M262 60 V230 M306 60 V230" stroke="#6ef2c4" stroke-opacity=".8"/>
+    <path d="M330 248 H520 M330 284 H520" stroke="#6ef2c4" stroke-opacity=".8"/>
+    <!-- actuator at the elbow -->
+    <circle cx="284" cy="266" r="46"/>
+    <circle cx="284" cy="266" r="28" stroke-opacity=".7"/>
+    <circle cx="284" cy="266" r="7"/>
+    <!-- torque arc -->
+    <path d="M362 330 A90 90 0 0 0 360 196" stroke="#ffb547" stroke-width="3" marker-end="url(#a2)"/>
+    <!-- lever arm dimension -->
+    <path d="M284 372 H655 M284 362 V382 M655 362 V382" stroke="#6d8a9a" stroke-width="1.5"/>
+    <!-- hard stops -->
+    <path d="M228 312 l-22 22 M228 220 l-26 -12" stroke="#ff5d6c" stroke-width="3"/>
+  </g>
+  <g font-family="IBM Plex Mono, Menlo, monospace" font-size="14" fill="#6d8a9a">
+    <text x="470" y="396" text-anchor="middle">0.33 m  elbow → dumbbell</text>
+    <text x="130" y="350" fill="#ff5d6c">HARD STOP 10°</text>
+    <text x="104" y="206" fill="#ff5d6c">HARD STOP 130°</text>
+    <text x="360" y="86" fill="#6ef2c4">hinged brace (ROM dials)</text>
+  </g>
+  <g fill="#d3ecf7" letter-spacing="1.5">
+    <text x="400" y="176" font-size="18" fill="#ffb547">18 Nm ASSIST</text>
+    <text x="560" y="110" font-size="30" fill="#46d9ff">≈ +12 lb</text>
+    <text x="560" y="138" font-size="15" fill="#6d8a9a" font-family="IBM Plex Mono, Menlo, monospace">18 Nm ÷ 0.33 m = 55 N</text>
+    <text x="560" y="160" font-size="15" fill="#6d8a9a" font-family="IBM Plex Mono, Menlo, monospace">bursts up to 27 Nm ≈ +18 lb</text>
+  </g>
+</svg>

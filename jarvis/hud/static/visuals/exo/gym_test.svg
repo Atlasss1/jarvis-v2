@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 400" font-family="Chakra Petch, Avenir Next Condensed, sans-serif">
+  <g fill="none" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="40" y="40" width="340" height="150" rx="8" stroke="#6d8a9a"/>
+    <rect x="480" y="40" width="340" height="150" rx="8" stroke="#46d9ff"/>
+    <path d="M395 115 H465" stroke="#46d9ff" stroke-dasharray="6 6"/>
+    <!-- ABBA timeline -->
+    <path d="M80 270 H780" stroke="#2a8fb0"/>
+    <circle cx="140" cy="270" r="22" stroke="#6d8a9a"/><circle cx="320" cy="270" r="22" stroke="#46d9ff"/>
+    <circle cx="500" cy="270" r="22" stroke="#46d9ff"/><circle cx="680" cy="270" r="22" stroke="#6d8a9a"/>
+  </g>
+  <g text-anchor="middle" letter-spacing="2">
+    <text x="210" y="90" font-size="22" fill="#d3ecf7">A · EXO WORN, POWER OFF</text>
+    <text x="650" y="90" font-size="22" fill="#46d9ff">B · ASSIST ON</text>
+    <text x="210" y="125" font-size="14" fill="#6d8a9a" font-family="IBM Plex Mono, Menlo, monospace">same weight, same friction</text>
+    <text x="650" y="125" font-size="14" fill="#6d8a9a" font-family="IBM Plex Mono, Menlo, monospace">capped at 15-18 Nm</text>
+    <text x="210" y="160" font-size="14" fill="#6d8a9a" font-family="IBM Plex Mono, Menlo, monospace">the fair baseline</text>
+    <text x="650" y="160" font-size="14" fill="#6d8a9a" font-family="IBM Plex Mono, Menlo, monospace">spotter on every set</text>
+    <text x="140" y="277" font-size="20" fill="#d3ecf7">A</text><text x="320" y="277" font-size="20" fill="#46d9ff">B</text>
+    <text x="500" y="277" font-size="20" fill="#46d9ff">B</text><text x="680" y="277" font-size="20" fill="#d3ecf7">A</text>
+    <text x="430" y="320" font-size="14" fill="#6d8a9a" font-family="IBM Plex Mono, Menlo, monospace">ABBA order cancels fatigue · 4-5 min rest</text>
+    <text x="430" y="372" font-size="20" fill="#6ef2c4">REPS TO FAILURE · 3-REP MAX · BICEP EMG</text>
+  </g>
+</svg>

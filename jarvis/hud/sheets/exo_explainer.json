@@ -1,0 +1,47 @@
+{
+  "title": "Mark I exoskeleton explainer",
+  "about": "Jarvis's on-camera segment for the exoskeleton video (script: ~/jarvis-nightshift/projects/exoskeleton/README.md section 12). Each beat shows its visual, then Jarvis says the line.",
+  "beats": [
+    {
+      "visual": {"kind": "title", "title": "MARK I", "content": "EMG-powered elbow assist"},
+      "say": "Here's the plan, sir. We're building one powered elbow first: a curl assist for your right arm."
+    },
+    {
+      "visual": {"kind": "svg", "title": "How EMG control works", "content": "visuals/exo/emg_flow.svg",
+                 "caption": "Muscle → sensor → ESP32 → motor. Proportional: the harder you flex, the more it helps."},
+      "say": "A sensor on your bicep reads the tiny electrical signal your muscle makes when you flex. That's EMG, the same trick as your robotic hand. An ESP32 turns that signal into a torque command. The harder you flex, the harder the motor helps."
+    },
+    {
+      "visual": {"kind": "svg", "title": "Elbow assist", "content": "visuals/exo/elbow_assist.svg",
+                 "caption": "Damiao DM-J4340P on the hinge of a range-of-motion brace."},
+      "say": "The motor is a brushless joint actuator with a forty-to-one gearbox, mounted right on the elbow hinge of a brace. It can add about eighteen newton-meters."
+    },
+    {
+      "visual": {"kind": "chart", "title": "What a curl needs vs. what Mark I adds",
+                 "content": {"type": "bar", "labels": ["15 lb", "20 lb", "25 lb", "30 lb"],
+                             "series": [{"name": "Elbow torque a curl needs", "values": [24.5, 31.9, 39.2, 46.6]},
+                                        {"name": "Mark I assist (cap)", "values": [18, 18, 18, 18]}],
+                             "unit": "Nm", "y_label": "Torque"},
+                 "caption": "At the hardest point of the curl. 18 Nm at a 0.33 m forearm ≈ 12 lb at the hand."},
+      "say": "At your hand, that's roughly twelve extra pounds on every curl."
+    },
+    {
+      "visual": {"kind": "bullets", "title": "Safety first",
+                 "content": ["Hard stops inside your natural range",
+                             "Pushes into a curl only, never straight",
+                             "Big red e-stop cuts the motor power",
+                             "Goes limp: sensor off, signal lost, motor hot",
+                             "Torque capped and ramped: starts at 5 Nm"]},
+      "say": "Safety first. Hard stops inside your natural range, so it can't bend your arm too far either way. It only ever pushes you into a curl, never straight. A big red emergency stop cuts the power. And if anything looks wrong, a sensor falls off, the signal drops, or the motor gets hot, it goes limp."
+    },
+    {
+      "visual": {"kind": "svg", "title": "The gym test", "content": "visuals/exo/gym_test.svg",
+                 "caption": "Same dumbbell, exoskeleton off vs. on, with a spotter."},
+      "say": "Then we test it properly: same dumbbell, exoskeleton off versus on, with a spotter. We count reps, find your three-rep max, and watch how hard your bicep has to work."
+    },
+    {
+      "visual": {"kind": "title", "title": "MARK I", "content": "Let's build it"},
+      "say": "If it works, you'll be lifting more than you can on your own. If it doesn't... it'll still make an excellent video."
+    }
+  ]
+}

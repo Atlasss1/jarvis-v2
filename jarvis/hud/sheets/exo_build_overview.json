@@ -1,0 +1,34 @@
+{
+  "title": "Mark I build overview",
+  "about": "A second, shorter segment for the exoskeleton channel (milestones 1-3): what we're ordering, how it's wired, how the control feels, and the first concept parts from the Holo-Viewer. Numbers come from ~/jarvis-nightshift/projects/exoskeleton/ORDER_LIST.md and README sections 6 and 9.",
+  "beats": [
+    {
+      "visual": {"kind": "bullets", "title": "Order list · priority 1",
+                 "content": ["DM-J4340P brushless actuator · $175",
+                             "MyoWare 2.0 sensor + electrode pads · $54",
+                             "CAN transceivers + 24 V bench supply · $30",
+                             "E-stop, relay, fuse, wiring, buck · $51",
+                             "≈ $310 today · ≈ $555 all-in"],
+                 "caption": "Brace, PETG and bolts this week; the gym battery can wait."},
+      "say": "Here's what we're ordering first, sir. The actuator is most of the budget. The rest is the nervous system and the safety electronics, about three hundred and ten dollars today."
+    },
+    {
+      "visual": {"kind": "svg", "title": "Wiring and the kill chain", "content": "visuals/exo/safety_chain.svg",
+                 "caption": "The e-stop opens the relay coil, so no firmware bug can keep the motor powered."},
+      "say": "This is how it's wired. Power runs through a fuse and a relay, and the big red button opens that relay, so no bug in my code can keep the motor running. The signal side runs on battery and Wi-Fi, never plugged into the wall while the sensors are on you."
+    },
+    {
+      "visual": {"kind": "chart", "title": "Proportional control",
+                 "content": {"type": "line", "labels": ["0%", "20%", "40%", "60%", "80%", "100%"],
+                             "series": [{"name": "Assist torque", "values": [0, 2, 6, 10, 14, 18]}],
+                             "unit": "Nm", "y_label": "Assist"},
+                 "caption": "Bicep EMG as % of your max flex. A dead band at rest, then the harder you flex, the more it helps, up to the 18 Nm cap."},
+      "say": "The control is proportional. Relaxed, it does nothing. Flex a little and it helps a little. Flex hard and it gives everything it's allowed, up to the cap."
+    },
+    {
+      "visual": {"kind": "image", "title": "Mark I concept parts", "content": "visuals/exo/mark1_render.png",
+                 "caption": "Brackets, spacer and cuffs from the Holo-Viewer. Concept geometry until the motor drawing arrives."},
+      "say": "And these are the first concept parts: the brackets that hold the motor on the brace, and the cuffs. You'll be able to grab them out of the air in the Holo-Viewer before we print them."
+    }
+  ]
+}

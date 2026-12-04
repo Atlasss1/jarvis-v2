@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 400" font-family="Chakra Petch, Avenir Next Condensed, sans-serif">
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#46d9ff"/></marker>
+  </defs>
+  <g fill="none" stroke="#46d9ff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+    <!-- 1 muscle -->
+    <path d="M40 210 C70 140 150 140 180 210 C150 280 70 280 40 210 Z"/>
+    <path d="M60 196 C90 180 130 180 160 196" stroke-opacity=".6"/>
+    <path d="M60 224 C90 240 130 240 160 224" stroke-opacity=".6"/>
+    <!-- raw EMG spikes -->
+    <path d="M70 120 l8 -18 l6 30 l7 -40 l6 46 l7 -30 l6 22 l7 -14 l6 8 l8 -4" stroke="#6ef2c4"/>
+    <!-- 2 sensor -->
+    <rect x="235" y="165" width="120" height="90" rx="10"/>
+    <circle cx="265" cy="210" r="10"/><circle cx="325" cy="210" r="10"/>
+    <!-- envelope -->
+    <path d="M240 120 C260 120 268 92 290 92 C312 92 320 120 350 120" stroke="#6ef2c4"/>
+    <!-- 3 ESP32 -->
+    <rect x="420" y="160" width="140" height="100" rx="6"/>
+    <path d="M440 160 v-14 M460 160 v-14 M480 160 v-14 M500 160 v-14 M520 160 v-14 M540 160 v-14 M440 260 v14 M460 260 v14 M480 260 v14 M500 260 v14 M520 260 v14 M540 260 v14"/>
+    <rect x="455" y="185" width="70" height="50" rx="3" stroke-opacity=".7"/>
+    <!-- 4 actuator -->
+    <circle cx="700" cy="210" r="62"/>
+    <circle cx="700" cy="210" r="40" stroke-opacity=".7"/>
+    <circle cx="700" cy="210" r="12"/>
+    <path d="M700 170 v-12 M740 210 h12 M700 250 v12 M660 210 h-12" stroke-opacity=".7"/>
+    <path d="M650 120 A80 80 0 0 1 770 140" stroke="#ffb547" marker-end="url(#arr)"/>
+    <!-- links -->
+    <path d="M185 210 H228" marker-end="url(#arr)"/>
+    <path d="M360 210 H413" marker-end="url(#arr)"/>
+    <path d="M565 210 H632" marker-end="url(#arr)"/>
+  </g>
+  <g fill="#d3ecf7" font-size="17" text-anchor="middle" letter-spacing="2">
+    <text x="110" y="318">BICEP</text><text x="295" y="290">MYOWARE 2.0</text><text x="490" y="300">ESP32</text><text x="700" y="300">ACTUATOR</text>
+  </g>
+  <g fill="#6d8a9a" font-size="13" text-anchor="middle" font-family="IBM Plex Mono, Menlo, monospace">
+    <text x="110" y="340">flex = electrical signal</text>
+    <text x="295" y="312">reads + smooths it (EMG)</text>
+    <text x="490" y="322">signal → torque command</text>
+    <text x="700" y="322">DM-J4340P · 40:1 · CAN</text>
+    <text x="206" y="196">µV</text><text x="388" y="196">0-3.3 V</text><text x="598" y="196">torque</text>
+  </g>
+  <text x="430" y="380" fill="#46d9ff" font-size="18" text-anchor="middle" letter-spacing="3">HARDER FLEX → MORE HELP</text>
+</svg>

@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 440" font-family="Chakra Petch, Avenir Next Condensed, sans-serif">
+  <defs>
+    <marker id="sc" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#46d9ff"/></marker>
+    <marker id="sr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#ff5d6c"/></marker>
+  </defs>
+  <g fill="none" stroke="#46d9ff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+    <!-- power path: battery -> fuse -> relay -> motor -->
+    <rect x="30" y="50" width="150" height="70" rx="8"/>
+    <path d="M60 50 v-10 h20 v10 M130 50 v-10 h20 v10" stroke-opacity=".7"/>
+    <rect x="230" y="60" width="110" height="50" rx="25"/>
+    <path d="M255 85 h60" stroke-opacity=".7"/>
+    <rect x="400" y="50" width="130" height="70" rx="6"/>
+    <path d="M430 100 l20 -30 M470 100 h30" stroke-opacity=".7"/>
+    <circle cx="745" cy="85" r="50"/>
+    <circle cx="745" cy="85" r="30" stroke-opacity=".7"/>
+    <circle cx="745" cy="85" r="8"/>
+    <path d="M180 85 H223" marker-end="url(#sc)"/>
+    <path d="M340 85 H393" marker-end="url(#sc)"/>
+    <path d="M530 85 H688" marker-end="url(#sc)"/>
+    <!-- buck converter taps power after the relay -->
+    <circle cx="600" cy="85" r="4" fill="#46d9ff"/>
+    <path d="M600 89 V163" marker-end="url(#sc)"/>
+    <rect x="545" y="170" width="110" height="50" rx="6"/>
+    <!-- signal path: bicep -> MyoWare -> ESP32 -> CAN -> motor -->
+    <path d="M70 300 C90 275 120 275 140 300 C120 325 90 325 70 300 Z" stroke="#6ef2c4"/>
+    <path d="M145 300 H183" stroke="#6ef2c4" marker-end="url(#sc)"/>
+    <rect x="190" y="265" width="130" height="70" rx="10"/>
+    <circle cx="225" cy="300" r="8"/><circle cx="285" cy="300" r="8"/>
+    <path d="M320 300 H393" marker-end="url(#sc)"/>
+    <rect x="400" y="255" width="140" height="90" rx="6"/>
+    <path d="M420 255 v-10 M440 255 v-10 M460 255 v-10 M480 255 v-10 M500 255 v-10 M520 255 v-10 M420 345 v10 M440 345 v10 M460 345 v10 M480 345 v10 M500 345 v10 M520 345 v10" stroke-opacity=".7"/>
+    <path d="M600 220 V300 H547" marker-end="url(#sc)"/>
+    <path d="M540 320 H745 V142" stroke-dasharray="7 6" marker-end="url(#sc)"/>
+    <!-- e-stop opens the relay coil -->
+    <path d="M465 120 V156" stroke="#ff5d6c" stroke-width="3" marker-end="url(#sr)"/>
+    <circle cx="465" cy="190" r="28" stroke="#ff5d6c" stroke-width="3"/>
+    <circle cx="465" cy="190" r="16" stroke="#ff5d6c"/>
+  </g>
+  <g fill="#d3ecf7" font-size="16" text-anchor="middle" letter-spacing="2">
+    <text x="105" y="91">BATTERY 24 V</text>
+    <text x="285" y="135">FUSE 10 A</text>
+    <text x="465" y="40">RELAY</text>
+    <text x="745" y="24">DM-J4340P</text>
+    <text x="600" y="200" font-size="14">BUCK → 5 V</text>
+    <text x="255" y="358">MYOWARE 2.0</text>
+    <text x="470" y="306">ESP32</text>
+    <text x="105" y="345" fill="#6ef2c4" font-size="14">BICEP</text>
+    <text x="465" y="242" fill="#ff5d6c" font-size="15">E-STOP</text>
+  </g>
+  <g fill="#6d8a9a" font-size="12.5" font-family="IBM Plex Mono, Menlo, monospace">
+    <text x="610" y="248">cut by the e-stop too</text>
+    <text x="560" y="312">CAN 1 Mbps (SN65HVD230)</text>
+    <text x="410" y="372">Wi-Fi → Jarvis HUD (no USB while wired up)</text>
+    <text x="30" y="150">6S LiPo at the gym, 24 V supply on the bench</text>
+    <text x="428" y="178" fill="#ff5d6c" text-anchor="end">latching mushroom button:</text>
+    <text x="428" y="194" fill="#ff5d6c" text-anchor="end">opens the relay coil, so the</text>
+    <text x="428" y="210" fill="#ff5d6c" text-anchor="end">firmware can't override it</text>
+  </g>
+  <g font-size="13" font-family="IBM Plex Mono, Menlo, monospace" text-anchor="middle">
+    <rect x="20" y="398" width="160" height="30" rx="4" fill="none" stroke="#ff5d6c" stroke-opacity=".6"/>
+    <text x="100" y="418" fill="#ff8c96">CAN lost → drops out</text>
+    <rect x="190" y="398" width="160" height="30" rx="4" fill="none" stroke="#ff5d6c" stroke-opacity=".6"/>
+    <text x="270" y="418" fill="#ff8c96">electrode off → 0 Nm</text>
+    <rect x="360" y="398" width="160" height="30" rx="4" fill="none" stroke="#ff5d6c" stroke-opacity=".6"/>
+    <text x="440" y="418" fill="#ff8c96">50 ms watchdog → 0 Nm</text>
+    <rect x="530" y="398" width="140" height="30" rx="4" fill="none" stroke="#ff5d6c" stroke-opacity=".6"/>
+    <text x="600" y="418" fill="#ff8c96">&gt; 70 °C → 0 Nm</text>
+    <rect x="680" y="398" width="160" height="30" rx="4" fill="none" stroke="#ff5d6c" stroke-opacity=".6"/>
+    <text x="760" y="418" fill="#ff8c96">triceps flex → release</text>
+  </g>
+</svg>
