@@ -80,6 +80,12 @@ starts with a name that sounds like Jarvis (Travis, Jonas, drivers, service, Jer
 read other odd words by how they sound too (bamboo lab is Bambu Lab, Chad GBT is ChatGPT)."""
 
 
+# How a message that didn't come from the Mac's mic is marked, so Claude answers in the right form.
+VIA = {"discord": " (typed, via Discord from the user's phone: he is away from the Mac. Your reply is shown "
+                  "as a Discord text message, not spoken, so short markdown and links are fine. Approvals "
+                  "are asked in Discord.)"}
+
+
 def stay_quiet_enabled() -> bool:
     return os.getenv("JARVIS_STAY_QUIET", "on").strip().lower() not in {"off", "0", "false", "no"}
 
@@ -159,21 +165,23 @@ class Brain:
         """Remember something Jarvis said on its own (briefing, alert) so follow-up questions make sense."""
         self._notes.append(text)
 
-    def ask(self, text: str, typed: bool = False) -> str:
-        """Send what the user said (or typed) and return Jarvis's reply. Check is_quiet() on the reply."""
+    def ask(self, text: str, typed: bool = False, via: str = "") -> str:
+        """Send what the user said (or typed) and return Jarvis's reply. Check is_quiet() on the reply.
+        via="discord": the message came from Discord, and the reply is shown there as text."""
         if not self.client:
             self.connect()
         screen.begin_turn()  # fresh screen-control limits for each request
         try:
-            return self._run(self._ask(text, typed))
+            return self._run(self._ask(text, typed, via))
         finally:
             screen.end_turn()  # and the "in control" border comes down when the reply is done
 
-    async def _ask(self, text: str, typed: bool = False) -> str:
+    async def _ask(self, text: str, typed: bool = False, via: str = "") -> str:
         now = datetime.now().strftime("%A %B %-d %Y, %-I:%M %p")
         notes, self._notes = self._notes, []
         context = "".join(f"[Earlier, on your own, you told the user: {n}]\n" for n in notes)
-        await self.client.query(f"{context}[{now}]{' (typed)' if typed else ''} {text}")
+        mark = VIA.get(via, "") or (" (typed)" if typed else "")
+        await self.client.query(f"{context}[{now}]{mark} {text}")
         reply = ""
         async for msg in self.client.receive_response():
             if isinstance(msg, AssistantMessage):

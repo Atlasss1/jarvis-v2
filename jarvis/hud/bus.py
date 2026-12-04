@@ -26,6 +26,7 @@ class Bus:
         self.screen: Optional[dict] = None  # set while screen control is in charge (banner + Stop on the HUD)
         self.current_visual: Optional[dict] = None  # the HUD visual on stage, if any (see hud/visuals.py)
         self._screen_stop = False
+        self._announce_hooks: List = []  # e.g. the Discord bridge: DM announcements while you're away
 
     # ----- publishing -----
     def _send(self, event: dict) -> None:
@@ -72,6 +73,15 @@ class Bus:
         self.message("jarvis", text, kind=kind)
         if speak:
             self.announcements.put({"text": text, "kind": kind})
+        for fn in list(self._announce_hooks):
+            try:
+                fn(text, kind)
+            except Exception:  # a broken hook must never stop an announcement
+                pass
+
+    def on_announce(self, fn) -> None:
+        """Call fn(text, kind) for every announcement (spoken or quiet)."""
+        self._announce_hooks.append(fn)
 
     def has_announcement(self) -> bool:
         return not self.announcements.empty()

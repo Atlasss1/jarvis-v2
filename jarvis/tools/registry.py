@@ -21,6 +21,21 @@ def confirm(question: str, spoken: str = "") -> bool:
     return _confirm(question, spoken)
 
 
+# Where the request being handled right now came from: None (voice, keyboard, HUD at the Mac) or
+# "discord". main.py sets it around each Discord turn. Approvals for remote requests are asked
+# remotely, and nothing is auto-approved for them (see tools/screen.py auto_approve).
+_remote: Optional[str] = None
+
+
+def set_remote_turn(origin: Optional[str]) -> None:
+    global _remote
+    _remote = origin
+
+
+def remote_turn() -> Optional[str]:
+    return _remote
+
+
 def tool(description: str, params: Optional[Dict[str, dict]] = None, required: Optional[List[str]] = None):
     """Register a function as a Claude tool."""
     params = params or {}

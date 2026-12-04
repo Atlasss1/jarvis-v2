@@ -208,6 +208,10 @@ def _keep(jpeg: bytes) -> Optional[Path]:
       "Describe what you see naturally and briefly; don't mention image quality unless it matters.",
       {"request": {"type": "string", "description": "The user's words asking you to look, quoted"}})
 def look(request: str) -> object:
+    from .registry import remote_turn
+    if remote_turn() and os.getenv("JARVIS_DISCORD_CAMERA", "off").strip().lower() not in {"on", "1", "true", "yes"}:
+        return ("The webcam can't be used for requests that come from Discord, so nobody at home is watched "
+                "remotely. The user can allow it with JARVIS_DISCORD_CAMERA=on in .env.")
     if not enabled():
         return ("The camera is turned off. To turn it on, the user adds JARVIS_CAMERA=on to Jarvis's .env "
                 "file and restarts Jarvis (setup steps are in the README under Camera).")

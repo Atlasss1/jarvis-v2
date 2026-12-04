@@ -40,7 +40,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Dict, List, Optional, Tuple
 
-from .registry import Image, confirm, tool
+from .registry import Image, confirm, remote_turn, tool
 
 # ------------------------------------------------------------------ limits
 MAX_SEQUENCES = 12          # approved batches per request
@@ -80,7 +80,10 @@ def set_enabled(on: Optional[bool]) -> None:
 
 def auto_approve() -> bool:
     """Ordinary clicks, scrolls and typing run without a batch approval; risky clicks and keys
-    (submit, send, buy, apply, delete, Return) are still confirmed one by one in run_steps."""
+    (submit, send, buy, apply, delete, Return) are still confirmed one by one in run_steps.
+    Never for a request that came from Discord: every batch is approved there by the owner."""
+    if remote_turn():
+        return False
     return os.getenv("JARVIS_SCREEN_AUTO_APPROVE", "on").strip().lower() in {"on", "1", "true", "yes"}
 
 

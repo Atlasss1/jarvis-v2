@@ -155,6 +155,8 @@ def _line(m: dict, limit: int) -> str:
     text = " ".join(m["text"].split())
     if len(text) > limit:
         text = text[: limit - 1].rstrip() + "…"
+    if m.get("kind") == "discord":  # a conversation over Discord, from the user's phone
+        return f"{'user' if m.get('role') == 'user' else 'jarvis'} (Discord): {text}"
     if m.get("role") == "user":
         return f"user: {text}"
     if m.get("kind") and m.get("kind") not in {"", "ignored"}:
