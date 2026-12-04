@@ -71,7 +71,9 @@ While Jarvis explains something visual, it can put a holographic panel over the 
   .venv/bin/python -m jarvis.hud.present --list
   .venv/bin/python -m jarvis.hud.present exo_explainer             # opens the HUD, waits for it, 5 s countdown, then plays with Jarvis's voice
   .venv/bin/python -m jarvis.hud.present exo_explainer --no-voice  # visuals only, timed by word count (for your own voiceover)
+  .venv/bin/python -m jarvis.hud.present exo_explainer --audio ~/Movies/exo_vo.mp3  # play a recorded voiceover (e.g. ElevenLabs)
   ```
+  To line a sheet up with a recording, give beats an `"at"` cue in seconds from the start (for example `"at": 12.4`), and each visual waits for its cue. Other optional beat fields: `"seconds"` (how long a line takes when Jarvis isn't speaking) and `"lead_in"` (the pause after a visual appears, 0.6 s by default).
 
 **Present mode for filming.** Press **P** on the HUD, or open it with `?present` (the presenter does this for you). It hides the side and bottom panels so it's just the top bar, the reactor and a bigger stage. Press **F** for full screen.
 

@@ -2,6 +2,7 @@
 
     .venv/bin/python -m jarvis.hud.present exo_explainer             # opens the HUD, counts down, presents with voice
     .venv/bin/python -m jarvis.hud.present exo_explainer --no-voice  # visuals only, timed (for your own voiceover)
+    .venv/bin/python -m jarvis.hud.present exo_explainer --audio vo.mp3  # play a recorded voiceover; beats follow their "at" cues
     .venv/bin/python -m jarvis.hud.present --list
 
 It starts its own HUD server (port 8765, or a free one if Jarvis is already running), opens it in
@@ -24,6 +25,8 @@ def main(argv=None) -> int:
     ap.add_argument("sheet", nargs="?", help="sheet name, e.g. exo_explainer")
     ap.add_argument("--list", action="store_true", help="list the sheets and exit")
     ap.add_argument("--no-voice", action="store_true", help="don't speak; time each beat by its word count")
+    ap.add_argument("--audio", help="play this recorded voiceover (any file afplay can play) instead of speaking; "
+                                    "give beats \"at\" cues in seconds to line them up")
     ap.add_argument("--voice", default="Daniel", help="macOS voice for `say` (Jarvis uses Daniel)")
     ap.add_argument("--rate", type=int, default=185, help="speaking rate (words per minute)")
     ap.add_argument("--countdown", type=int, default=5, help="seconds to wait after the page connects")
@@ -35,6 +38,14 @@ def main(argv=None) -> int:
         print("Sheets:", ", ".join(visuals.list_sheets()) or "none")
         return 0
     sheet = visuals.load_sheet(a.sheet)  # validates every visual before anything opens
+    if a.audio:
+        from pathlib import Path
+        if not Path(a.audio).expanduser().is_file():
+            print(f"No such audio file: {a.audio}")
+            return 1
+        a.no_voice = True
+        if not any("at" in b for b in sheet["beats"]):
+            print("Note: no beat has an \"at\" cue, so the visuals are timed by word count, not by your audio.")
 
     try:
         url = server.start(a.port)
@@ -62,11 +73,18 @@ def main(argv=None) -> int:
         from ..voice import Mouth
         speaker = Mouth(voice=a.voice, rate=a.rate).say
     print(f"Presenting: {sheet.get('title', a.sheet)} ({len(sheet['beats'])} beats)")
+    player = None
     try:
+        if a.audio:
+            from pathlib import Path
+            player = subprocess.Popen(["afplay", str(Path(a.audio).expanduser())])
         print(visuals.present(a.sheet, speak=not a.no_voice, speaker=speaker))
     except KeyboardInterrupt:
         visuals.hide()
         print("Stopped.")
+    finally:
+        if player and player.poll() is None:
+            player.terminate()
     time.sleep(0.6)  # let the last fold-away reach the page
     return 0
 

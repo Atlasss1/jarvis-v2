@@ -214,6 +214,38 @@ class MutedVoiceTest(unittest.TestCase):
         self.assertGreater(sum(slept), 50)  # padded to about a minute, not flashed through
 
 
+class CueTest(unittest.TestCase):
+    def test_at_cues_wait_for_their_time(self):
+        t = [0.0]
+        slept = []
+
+        def sleep(s):
+            slept.append(s)
+            t[0] += s
+
+        sheet = {"title": "cues", "beats": [
+            {"at": 0, "visual": {"kind": "title", "title": "A", "content": ""}},
+            {"at": 5.0, "visual": {"kind": "title", "title": "B", "content": ""}},
+            {"at": 12.5, "visual": {"kind": "title", "title": "C", "content": ""}}]}
+        cap = Captured()
+        shown_at = []
+        cap.visual = lambda v: shown_at.append((v or {}).get("title") and t[0])
+        with mock.patch.object(visuals, "load_sheet", return_value=dict(sheet, name="cues")), \
+                mock.patch.object(visuals, "bus", cap):
+            visuals.present("cues", speak=False, sleep=sleep, clock=lambda: t[0], lead_in=0.6)
+        self.assertEqual(shown_at[:3], [0.0, 5.0, 12.5])
+
+    def test_bad_cue_is_caught_when_loading(self):
+        tmp = Path(tempfile.mkdtemp())
+        try:
+            (tmp / "bad.json").write_text(json.dumps({"beats": [{"at": "soon", "say": "hi"}]}))
+            with mock.patch.object(visuals, "SHEETS", tmp):
+                with self.assertRaises(ValueError):
+                    visuals.load_sheet("bad")
+        finally:
+            shutil.rmtree(tmp)
+
+
 class ToolTest(unittest.TestCase):
     def test_tools_answer_in_words(self):
         cap = Captured()

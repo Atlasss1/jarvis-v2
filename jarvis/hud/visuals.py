@@ -13,6 +13,8 @@ One visual is on screen at a time (the "stage", over the reactor). Kinds:
 
 A *sheet* is a scripted sequence of beats (jarvis/hud/sheets/<name>.json):
   {"title": "...", "beats": [{"say": "line Jarvis speaks", "visual": {kind, title, content, caption}}, ...]}
+Optional per beat: "at" (seconds from the start: wait for that cue, for syncing to a recorded
+voiceover), "seconds" (how long a line takes when not speaking), "lead_in" (pause after the visual).
 present() shows each beat's visual, then speaks its line (or waits about as long as it would
 take to say it), so the visuals stay in step with the voice and a whole explainer films in one take.
 
@@ -209,6 +211,8 @@ def load_sheet(name: str) -> dict:
             raise ValueError(f"beat {i} needs 'say' or 'visual'")
         if b.get("visual"):
             build(**b["visual"])  # validate now, not halfway through filming
+        if b.get("at") is not None and not isinstance(b["at"], (int, float)):
+            raise ValueError(f"beat {i}: 'at' must be a number of seconds")
     sheet["name"] = name
     return sheet
 
@@ -237,9 +241,14 @@ def present(name: str, speak: bool = True, speaker: Optional[Callable[[str], Non
     shown = 0
     try:
         bus.message("jarvis", f"(presenting: {sheet.get('title', name)})", kind="visuals")
+        start = clock()
         for b in sheet["beats"]:
             if _stop.is_set():
                 break
+            if b.get("at") is not None:  # absolute cue (seconds from the start), e.g. to match a recorded voiceover
+                wait = float(b["at"]) - (clock() - start)
+                if wait > 0:
+                    sleep(wait)
             if b.get("visual"):
                 show(**b["visual"])
                 shown += 1
