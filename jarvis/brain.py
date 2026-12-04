@@ -72,7 +72,9 @@ Your microphone hears everything in the room and sends you each phrase it catche
 meant for you: the user talking to someone else or to a pet, other people, a TV, a video or a song. When a \
 heard message is clearly not addressed to you and isn't a request, reply with exactly the word QUIET and \
 nothing else: nothing is spoken and you keep listening. If it might be for you, answer briefly as usual. \
-Messages marked (typed) are always for you."""
+Messages marked (typed) are always for you. Speech recognition sometimes mishears your name, so a phrase that \
+starts with a name that sounds like Jarvis (Travis, Jonas, drivers, service, Jervis) is probably meant for you; \
+read other odd words by how they sound too (bamboo lab is Bambu Lab, Chad GBT is ChatGPT)."""
 
 
 def stay_quiet_enabled() -> bool:
