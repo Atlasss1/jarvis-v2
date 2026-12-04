@@ -246,12 +246,12 @@ jarvis/
   voice.py     mic + silence detection, Whisper, `say`, wake word
   aec.py       echo canceller (numpy); echo.py runs it on the mic + system audio from native/jarvis_audio.swift
   brain.py     Claude Agent SDK client, system prompt; tools served as an in-process MCP server
-  convo_memory.py  notes on past conversations (written on quit/startup), loaded into the system prompt
   tools/       mac, info, memory, calendar, mail, extras, automation, vision, hearing, screen (each @tool registers itself)
   native/      Swift helpers, compiled on first use: jarvis_audio (mic + system audio), jarvis_screen (clicks, keys, overlay)
   hud/         event bus, local server, panel refreshers, static/index.html (the dashboard)
   auto/        scheduler, briefing/alerts/email/routines, night shift, presence detection
   login.py     start-at-login LaunchAgent
+  convo_memory.py  notes on past conversations (written on quit/startup), loaded into the system prompt
 ```
 
 To add a skill, write a function in `jarvis/tools/` with the `@tool(...)` decorator and import the module in `tools/__init__.py`.
