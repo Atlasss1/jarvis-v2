@@ -7,6 +7,7 @@
     python -m jarvis --echo-cancel   # ignore what the Mac itself is playing (or JARVIS_ECHO_CANCEL=on)
     python -m jarvis --screen-control   # let Jarvis see and (with approval) click and type (or JARVIS_SCREEN_CONTROL=on)
     python -m jarvis --screen-test      # set up and check screen control's macOS permissions
+    python -m jarvis --speech-test      # speak a test paragraph and report any cut-outs (log: data/speech.jsonl)
 """
 from __future__ import annotations
 
@@ -67,6 +68,8 @@ def main() -> None:
                     help="let Jarvis see the screen and, with approval, click and type (default: JARVIS_SCREEN_CONTROL, off)")
     ap.add_argument("--screen-test", action="store_true",
                     help="check screen control: permissions, a test screenshot, the on-screen border")
+    ap.add_argument("--speech-test", type=int, nargs="?", const=3, metavar="ROUNDS",
+                    help="speak a test paragraph a few times and report cut-outs (see data/speech.jsonl)")
     ap.add_argument("--echo-test", type=float, nargs="?", const=20, metavar="SECONDS",
                     help="record with music playing and compare raw vs echo-cancelled mic")
     args = ap.parse_args()
@@ -98,6 +101,15 @@ def main() -> None:
     if args.screen_control is not None:
         from .tools import screen
         screen.set_enabled(args.screen_control)
+
+    if args.speech_test:
+        from . import tts
+        from .echo import enabled_in_env
+        if (enabled_in_env() if args.echo_cancel is None else args.echo_cancel):
+            from .voice import Ears  # echo cancellation on: also watch the system-audio tap for dropouts
+            Ears(args.whisper, aec=True)
+        print(tts.speech_test(args.voice, rounds=args.speech_test))
+        return
 
     if args.echo_test:
         from . import echo

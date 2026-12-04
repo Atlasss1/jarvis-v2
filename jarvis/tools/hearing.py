@@ -19,3 +19,19 @@ def echo_cancellation(action: str) -> str:
         return (f"Echo cancellation is on (mic {s['mic_device']}). Right now the mic is at {s['mic_db']} dB, "
                 f"the Mac is playing at {s['ref_db']} dB and the cleaned signal is {s['out_db']} dB.")
     return ears.set_echo_cancellation(action == "on")
+
+
+@tool("Report on Jarvis's own voice: how many recent sentences cut out (stopped early or went silent "
+      "mid-sentence), when, and what was going on (Mac load, output device, echo-helper restarts). Use when the "
+      "user asks why Jarvis's audio cuts out or whether it has been cutting out.",
+      {"last": {"type": "integer", "description": "how many recent log lines to look at (default 300)"}}, required=[])
+def speech_report(last: int = 300) -> str:
+    from .. import tts
+    log = tts.SpeechLog()
+    recs = log.recent(max(10, min(int(last or 300), 5000)))
+    events = [r for r in recs if r.get("kind") == "event"]
+    text = tts.summarize(recs)
+    if events:
+        text += "\nAudio events: " + "; ".join(f"{e['t']} {e.get('event')}" + (f" ({e['detail']})" if e.get("detail") else "")
+                                             for e in events[-5:])
+    return text + f"\n(Log: {tts.LOG_PATH})"
