@@ -21,18 +21,80 @@ BLOCK = 1280  # 80 ms, also the frame size openWakeWord expects
 current: Optional["Ears"] = None  # the running Ears, so tools can toggle echo cancellation
 
 
+MLX_MODELS = {  # short names for JARVIS_STT_BACKEND=mlx; any mlx-community repo name also works
+    "large-v3-turbo": "mlx-community/whisper-large-v3-turbo",
+    "turbo": "mlx-community/whisper-large-v3-turbo",
+}
+
+
 class Ears:
     def __init__(self, model_size: str = "base.en", aec: bool = False):
-        from faster_whisper import WhisperModel  # slow import, so it lives here
+        """Speech-to-text settings (all optional, see docs/GUIDE.md › Speech recognition):
+        JARVIS_WHISPER (model), JARVIS_STT_BACKEND (faster-whisper | mlx), JARVIS_STT_DEVICE (cpu | mps),
+        JARVIS_STT_BEAM (default 5), JARVIS_STT_PROMPT / JARVIS_STT_VOCAB, JARVIS_STT_FIXES."""
+        from . import stt
 
         global current
-        print(f"Loading speech model ({model_size})…", flush=True)
-        self.model = WhisperModel(model_size, device="cpu", compute_type="int8")
+        self.prompt = stt.build_prompt()
+        self.beam = max(1, int(os.getenv("JARVIS_STT_BEAM", "5") or 5))
+        self.backend = os.getenv("JARVIS_STT_BACKEND", "faster-whisper").strip().lower()
+        self.model_name = model_size
+        if self.backend == "mlx" and not self._load_mlx(model_size):
+            self.backend = "faster-whisper"
+            model_size = "base.en" if "/" in model_size or model_size in MLX_MODELS else model_size
+            self.model_name = model_size
+        if self.backend != "mlx":
+            self.backend = "faster-whisper"
+            self._load_faster_whisper(model_size, os.getenv("JARVIS_STT_DEVICE", "cpu").strip().lower())
+        print(f"Speech: {self.describe()}", flush=True)
         self.wake = None
         self.echo = None  # SystemAudioAEC while echo cancellation is on
         current = self
         if aec:
             print(self.set_echo_cancellation(True), flush=True)
+
+    # ---------- speech model ----------
+    def _load_faster_whisper(self, model_size: str, device: str) -> None:
+        from faster_whisper import WhisperModel  # slow import, so it lives here
+
+        print(f"Loading speech model ({model_size})…", flush=True)
+        self.device = "cpu"
+        if device == "mps":  # CTranslate2's experimental Apple GPU backend; fall back quietly if it's missing
+            try:
+                self.model = WhisperModel(model_size, device="mps", compute_type="default")
+                self.device = "mps"
+                return
+            except Exception as e:
+                print(f"Apple GPU (mps) speech isn't available ({e}); using the CPU.", flush=True)
+        self.model = WhisperModel(model_size, device="cpu", compute_type="int8")
+
+    def _load_mlx(self, model_size: str) -> bool:
+        """MLX Whisper on the Apple GPU. Needs `pip install mlx-whisper`; downloads the model on first use."""
+        try:
+            import mlx_whisper
+        except Exception as e:
+            print(f"JARVIS_STT_BACKEND=mlx, but mlx-whisper isn't usable ({e}). "
+                  f"Install it with: .venv/bin/pip install mlx-whisper. Using faster-whisper for now.", flush=True)
+            return False
+        repo = MLX_MODELS.get(model_size, model_size)
+        if "/" not in repo:
+            repo = MLX_MODELS["turbo"]
+        print(f"Loading speech model ({repo}, MLX)…", flush=True)
+        try:  # warm up so the first real request isn't slow (loads weights and compiles kernels)
+            mlx_whisper.transcribe(np.zeros(RATE, dtype=np.float32), path_or_hf_repo=repo, language="en")
+        except Exception as e:
+            print(f"MLX Whisper couldn't load {repo} ({e}). Using faster-whisper for now.", flush=True)
+            return False
+        self._mlx, self.model_name, self.device = mlx_whisper, repo, "gpu"
+        return True
+
+    def describe(self) -> str:
+        """One line for the startup log, e.g. 'base.en on cpu, beam 5, vocabulary prompt on, fixes on'."""
+        from .stt import _on
+
+        beam = f", beam {self.beam}" if self.backend == "faster-whisper" else ""
+        return (f"{self.model_name} ({self.backend}) on {self.device}{beam}, "
+                f"vocabulary prompt {'on' if self.prompt else 'off'}, fixes {'on' if _on('JARVIS_STT_FIXES') else 'off'}")
 
     # ---------- echo cancellation ----------
     def set_echo_cancellation(self, on: bool) -> str:
@@ -131,10 +193,19 @@ class Ears:
         return np.concatenate(frames) if frames else np.zeros(0, dtype=np.float32)
 
     def transcribe(self, audio: np.ndarray) -> str:
+        from .stt import fix_transcript
+
         if audio.size < RATE * 0.3:
             return ""
-        segments, _ = self.model.transcribe(audio, language="en", beam_size=1, vad_filter=True)
-        return " ".join(s.text.strip() for s in segments).strip()
+        if self.backend == "mlx":
+            r = self._mlx.transcribe(audio.astype(np.float32), path_or_hf_repo=self.model_name, language="en",
+                                     initial_prompt=self.prompt, condition_on_previous_text=False)
+            text = " ".join(s["text"].strip() for s in r.get("segments", []) if s.get("no_speech_prob", 0) < 0.8)
+        else:
+            segments, _ = self.model.transcribe(audio, language="en", beam_size=self.beam, vad_filter=True,
+                                                initial_prompt=self.prompt)
+            text = " ".join(s.text.strip() for s in segments)
+        return fix_transcript(text.strip())
 
 
 
