@@ -304,6 +304,13 @@ class BrowserCodeTest(unittest.TestCase):
                              capture_output=True, text=True, timeout=60)
         self.assertIn("ALL PASS", out.stdout, out.stdout + out.stderr)
 
+    def test_show_every_kind_against_a_fake_dom(self):
+        out = subprocess.run([JSC, str(Path(__file__).parent / "js" / "test_visuals_dom.js"), "--",
+                              str(STATIC / "visuals.js"), str(STATIC / "visuals" / "exo" / "emg_flow.svg")],
+                             capture_output=True, text=True, timeout=60)
+        self.assertIn("ALL PASS", out.stdout, out.stdout + out.stderr)
+        self.assertNotIn("FAIL", out.stdout, out.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()
