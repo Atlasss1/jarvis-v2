@@ -20,6 +20,7 @@ You talk; local Whisper transcribes; Claude (via the Claude Agent SDK) reasons a
 - **Acoustic echo cancellation, from scratch.** A numpy AEC (GCC-PHAT delay estimation + partitioned-block frequency-domain adaptive filter + residual suppression) fed by a small Swift helper that taps all system audio via Core Audio, so Jarvis can hear you over music and ignores his own voice.
 - **HUD dashboard.** A local, token-protected web dashboard with a reactive "arc reactor" visual, calendar, reminders, weather, system stats, now-playing, headlines and a live tool-use feed.
 - **HUD visuals.** While it explains, Jarvis can bring up animated holographic panels over the reactor: diagrams (SVG or Mermaid), charts, images or 3D renders, and bullet cards. Scripted "sheets" pair each spoken line with its visual, so an explainer films in one take (`python -m jarvis.hud.present exo_explainer`).
+- **Discord bridge.** Message Jarvis from your phone: same brain and tools, text replies. It answers only you (by user ID), and anything risky asks for your OK with Approve/Decline buttons in Discord, never automatically. While you're away, night shift results, routines and alerts arrive as DMs.
 - **Automations.** Morning briefing, meeting/reminder heads-ups, an email watcher that only mentions important mail, and plain-English routines ("every weekday at 5pm remind me to stretch").
 - **Night shift.** When you're away, Jarvis works through queued tasks autonomously, fenced in by Claude Code's sandbox: it can only write to its own workspace, edits its own code only in a separate clone on a dated branch, and can't send anything. You review and merge in the morning.
 
@@ -102,6 +103,7 @@ Run the tests:
 - The dashboard only listens on `127.0.0.1` and checks a per-run secret plus the Host header.
 - Jarvis can draft email but cannot send it. The camera is off unless you enable it and only fires when asked.
 - Screen control is off unless you enable it; each batch of clicks and keystrokes needs your approval, and it never types passwords or payment details (see the guide).
+- The Discord bridge is off unless you add a bot token. It ignores everyone but your user ID, and approvals for requests sent from Discord can only be given in Discord, by you (see the guide).
 
 ## Status & limitations
 

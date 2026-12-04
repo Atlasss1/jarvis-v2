@@ -8,7 +8,7 @@ Needs Python 3.10+ (this setup uses Python 3.12 from [uv](https://docs.astral.sh
 
 ```bash
 ~/.local/bin/uv venv --python 3.12 .venv
-~/.local/bin/uv pip install --python .venv/bin/python -r requirements.txt
+~/.local/bin/uv pip install --python .venv/bin/python -r requirements.txt   # includes discord.py (optional Discord bridge)
 cp .env.example .env
 .venv/bin/python -m jarvis --login     # sign in with your Claude subscription (once)
 ```
@@ -251,6 +251,72 @@ Jarvis remembers what you talked about last time, even after a quit, crash or re
 - **When Claude can't be reached,** Jarvis keeps a rough note of your own words instead.
 - **Facts and notes are separate.** Saved facts (`remember`) and your notebook are untouched by this.
 - **To start fresh,** delete `data/conversation_summaries.json`. Jarvis only summarizes the last 48 hours of the log after that, so nothing older comes back.
+### Discord (talk to Jarvis from your phone)
+
+A small Discord bot runs inside Jarvis. Message it from your phone and it goes to the same brain and tools
+as voice, with a text reply. It answers **only your user ID**, in a DM or in one private channel you
+choose, and ignores everyone else (strangers don't even get a reply).
+
+**Set it up (about 5 minutes):**
+
+1. **Install the library** (once). This adds `discord.py`. Your `.venv` was made with uv and has no pip, so:
+   `~/.local/bin/uv pip install --python .venv/bin/python -r requirements.txt`
+   (with a pip-based venv: `.venv/bin/pip install -r requirements.txt`).
+2. **Create the bot.**
+   1. Go to <https://discord.com/developers/applications> › **New Application**, and name it "Jarvis".
+   2. Open the **Bot** tab and press **Reset Token**. Copy the token: it's shown only once, and it is a password.
+   3. Still on **Bot**, under **Privileged Gateway Intents**, turn on **Message Content Intent** and save.
+      (Without it Jarvis logs "Discord needs the Message Content intent".)
+   4. Optional but recommended: turn **Public Bot** off so nobody else can add it to a server. If Discord
+      refuses, first set **Installation › Install Link** to **None**.
+3. **Make a private server** for it: in the Discord app, **+** › **Create My Own** › **For me and my friends**.
+   Discord only lets you DM a bot you share a server with.
+4. **Invite the bot with minimal permissions.** Copy the **Application ID** from **General Information**,
+   then open this URL with it filled in and pick your private server:
+
+   `https://discord.com/oauth2/authorize?client_id=APPLICATION_ID&scope=bot&permissions=68672`
+
+   68672 = View Channels + Send Messages + Read Message History + Add Reactions. Nothing else: no admin,
+   no managing anything.
+5. **Find your user ID.** Discord › **Settings › Advanced › Developer Mode** on. Then long-press (phone)
+   or right-click (desktop) your own name › **Copy User ID**. For a channel instead of DMs, right-click
+   the channel › **Copy Channel ID**.
+6. **Put them in `.env`** (never commit it):
+   ```
+   DISCORD_BOT_TOKEN=the-token
+   DISCORD_OWNER_ID=your-user-id
+   # DISCORD_CHANNEL_ID=a-private-channel-id   (optional; DMs work without it)
+   ```
+7. **Restart Jarvis.** The terminal says `Discord connected as Jarvis#1234; answering only user …`.
+   DM the bot "hi".
+
+**How it behaves:**
+
+- **Replies:** 👀 on your message means it's queued. One request runs at a time; if you're also talking to
+  Jarvis at the Mac, the two take turns. Replies are text, not spoken, and long ones are split.
+- **Approvals:** Shell commands, AppleScript, screen actions and new calendar events from a Discord request
+  are asked **in Discord**. Tap **Approve** / **Decline** or reply yes / no.
+  - **Only you can answer it.** Not by voice, the terminal or the HUD at home, and not by anyone else in
+    the channel.
+  - **Never automatic.** Screen control's auto-approve is off for Discord requests, so every batch is asked.
+  - **No answer in 5 minutes** (`JARVIS_DISCORD_APPROVAL_SECONDS`) counts as no.
+- **The webcam is off for Discord requests** by default, so nobody at home is watched remotely.
+  `JARVIS_DISCORD_CAMERA=on` allows it.
+- **Messages from Jarvis:** what Jarvis announces on its own (night shift finished, routines, heads-ups,
+  alerts) is also sent to your DMs while you're away. "Away" means the Mac has been idle for 5 minutes, or
+  you've messaged from Discord in the last 30. `JARVIS_DISCORD_NOTIFY=always` / `off` changes that. You can
+  also ask "DM me that list" (the `send_discord_message` tool).
+- **"reset"** clears the conversation, like at the Mac. **"quit"** doesn't work from Discord: Jarvis can
+  only be shut down at the Mac.
+- **Logging:** Discord conversations go in the same log as voice (marked as Discord), so conversation
+  memory notes include them. Messages from Discord don't count as you being at the Mac, so night shift
+  isn't stopped by them.
+- **If something's off:**
+  - **No token**, or **discord.py not installed:** Jarvis starts normally and prints one line saying why
+    Discord is off.
+  - **A rejected token** (or the missing intent) stops the bridge with a message instead of retrying.
+  - **Network drops** reconnect by themselves, with backoff.
+
 ## Speech recognition
 
 Jarvis transcribes locally with Whisper (`faster-whisper`, model `base.en` unless `JARVIS_WHISPER` says otherwise).
@@ -299,6 +365,14 @@ The startup log shows what's in use, e.g. `Speech: base.en (faster-whisper) on c
 | `JARVIS_STAY_QUIET` | `on` | `off`: answer everything the mic hears, even if it doesn't sound like it's for Jarvis |
 | `JARVIS_CONVO_MEMORY` | `on` | `off`: don't summarize conversations or load them on startup (see Conversation memory) |
 | `JARVIS_CONVO_MEMORY_LOAD` | `3` | how many recent conversation notes Jarvis reads on startup (0 to 10) |
+| `DISCORD_BOT_TOKEN` | none | turns on the Discord bridge (see Discord) |
+| `DISCORD_OWNER_ID` | none | your Discord user ID: the only person it answers |
+| `DISCORD_CHANNEL_ID` | none | one private server channel it also answers in (DMs always work) |
+| `JARVIS_DISCORD` | `on` if a token is set | `off` disables the bridge without removing the token |
+| `JARVIS_DISCORD_NOTIFY` | `away` | when announcements are DMed to you: `away`, `always`, `off` |
+| `JARVIS_DISCORD_AWAY_SECONDS` | `300` | Mac idle this long counts as away |
+| `JARVIS_DISCORD_APPROVAL_SECONDS` | `300` | an approval in Discord with no answer by then is declined |
+| `JARVIS_DISCORD_CAMERA` | `off` | `on` lets requests sent from Discord use the webcam |
 
 ## Layout
 
@@ -309,13 +383,14 @@ jarvis/
   voice.py     mic + silence detection, Whisper, `say`, wake word
   aec.py       echo canceller (numpy); echo.py runs it on the mic + system audio from native/jarvis_audio.swift
   brain.py     Claude Agent SDK client, system prompt; tools served as an in-process MCP server
-  tools/       mac, info, memory, calendar, mail, extras, automation, vision, hearing, screen, visuals (each @tool registers itself)
+  tools/       mac, info, memory, calendar, mail, extras, automation, vision, hearing, screen, visuals, remote (each @tool registers itself)
   native/      Swift helpers, compiled on first use: jarvis_audio (mic + system audio), jarvis_screen (clicks, keys, overlay)
   hud/         event bus, local server, panel refreshers, static/index.html (the dashboard);
                visuals.py + static/visuals.js (HUD visuals), sheets/ (scripted explainers), present.py
   auto/        scheduler, briefing/alerts/email/routines, night shift, presence detection
   login.py     start-at-login LaunchAgent
   convo_memory.py  notes on past conversations (written on quit/startup), loaded into the system prompt
+  discord_bridge.py  the Discord bot: owner-only messages in, text replies and DMs out, approvals in Discord
 ```
 
 To add a skill, write a function in `jarvis/tools/` with the `@tool(...)` decorator and import the module in `tools/__init__.py`.
