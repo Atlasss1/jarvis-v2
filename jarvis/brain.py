@@ -23,7 +23,7 @@ from claude_agent_sdk import (
     tool,
 )
 
-from . import tools
+from . import convo_memory, tools
 from .tools import memory, screen, vision
 
 MODEL = os.getenv("JARVIS_MODEL", "claude-opus-5-5")
@@ -123,7 +123,8 @@ class Brain:
             effort=EFFORT,
             system_prompt=SYSTEM.format(facts=memory.facts_block(), camera=CAMERA if vision.enabled() else "",
                                         screen=SCREEN if screen.enabled() else "",
-                                        quiet=QUIET if stay_quiet_enabled() else ""),
+                                        quiet=QUIET if stay_quiet_enabled() else "")
+            + convo_memory.prompt_block(),  # what happened in recent conversations, so restarts don't forget
             tools=BUILTIN,
             mcp_servers={"jarvis": server},
             allowed_tools=BUILTIN + [f"mcp__jarvis__{s['name']}" for s in schemas],

@@ -126,7 +126,7 @@ It runs inside a Terminal window so it keeps Terminal's microphone and automatio
 |---|---|
 | Mac control | open, quit apps · open URLs · volume/mute · battery and running apps · shell commands and AppleScript (**you approve each one**: say yes/no, or answer in the terminal or dashboard) |
 | Info | weather (Open-Meteo, no key) · web search (Claude's built-in search) |
-| Memory | remembers facts about you across sessions (`data/memory.json`) · notes · macOS Reminders |
+| Memory | remembers facts about you across sessions (`data/memory.json`) · remembers recent conversations across restarts (see below) · notes · macOS Reminders |
 | Calendar | lists and adds events through the Calendar app (add your Google/iCloud account in System Settings › Internet Accounts). Adding an event asks first. |
 | Email | lists and reads Gmail, saves **drafts** you review and send yourself. Jarvis can't send email. |
 | Camera (off by default) | "What do you see?" takes one webcam snapshot and describes it. Only when you ask. |
@@ -236,6 +236,22 @@ Limits worth knowing: only the main display; apps that don't expose accessibilit
 Electron apps) can't be typed into, since Jarvis can't confirm a text field has focus; and it's slower than you,
 roughly 5 to 15 seconds per batch plus your approval.
 
+### Conversation memory
+
+Jarvis remembers what you talked about last time, even after a quit, crash or restart.
+
+- **Notes on each conversation.** Every conversation gets a short note: topics, decisions, and pending items (what Jarvis promised, what you said you'd do). A conversation ends after 45 minutes with nobody talking. Notes are kept in `data/conversation_summaries.json`, at most 40 of 900 characters each.
+- **When notes are written:**
+  - while Jarvis says goodbye when you quit (up to 45 seconds; Ctrl-C skips it)
+  - in the background on startup, for anything a crash or logout cut off
+  - after "reset"
+  - when you come back after a long break
+- **What Jarvis reads on startup.** It loads the newest 3 notes. It also loads the end of the latest conversation word for word if that has no note yet (up to 30 messages), so nothing from a minute ago is lost.
+- **Older conversations.** Ask "what did we decide about the exoskeleton last week?" and Jarvis looks it up with `recall_conversations`.
+- **When Claude can't be reached,** Jarvis keeps a rough note of your own words instead.
+- **Facts and notes are separate.** Saved facts (`remember`) and your notebook are untouched by this.
+- **To start fresh,** delete `data/conversation_summaries.json`. Jarvis only summarizes the last 48 hours of the log after that, so nothing older comes back.
+
 ## Settings (`.env`)
 
 | Variable | Default | |
@@ -256,6 +272,8 @@ roughly 5 to 15 seconds per batch plus your approval.
 | `JARVIS_SCREEN_APPS` | any app not off limits | comma-separated app names screen control may drive, e.g. `Safari,Google Chrome` |
 | `JARVIS_VOICE_APPROVAL` | `on` | `off`: approvals only from the terminal or dashboard, not by voice |
 | `JARVIS_STAY_QUIET` | `on` | `off`: answer everything the mic hears, even if it doesn't sound like it's for Jarvis |
+| `JARVIS_CONVO_MEMORY` | `on` | `off`: don't summarize conversations or load them on startup (see Conversation memory) |
+| `JARVIS_CONVO_MEMORY_LOAD` | `3` | how many recent conversation notes Jarvis reads on startup (0 to 10) |
 
 ## Layout
 
@@ -272,6 +290,7 @@ jarvis/
                visuals.py + static/visuals.js (HUD visuals), sheets/ (scripted explainers), present.py
   auto/        scheduler, briefing/alerts/email/routines, night shift, presence detection
   login.py     start-at-login LaunchAgent
+  convo_memory.py  notes on past conversations (written on quit/startup), loaded into the system prompt
 ```
 
 To add a skill, write a function in `jarvis/tools/` with the `@tool(...)` decorator and import the module in `tools/__init__.py`.

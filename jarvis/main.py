@@ -36,7 +36,7 @@ load_dotenv(Path(__file__).resolve().parents[1] / ".env")
 
 from claude_agent_sdk import CLINotFoundError  # noqa: E402
 
-from . import tools  # noqa: E402
+from . import convo_memory, tools  # noqa: E402
 from .brain import Brain, NotSignedIn, is_quiet  # noqa: E402
 from .auto import presence  # noqa: E402
 from .hud import bus  # noqa: E402
@@ -220,6 +220,7 @@ def main() -> None:
     if not args.no_auto:
         from .auto import scheduler
         scheduler.start()
+    convo_memory.start()  # summarize whatever last session left behind, in the background
 
     print(f"{CYAN}JARVIS online.{RESET} " + (
         "Type a request." if args.text else
@@ -236,6 +237,7 @@ def main() -> None:
         if not heard:
             continue
         presence.touch()
+        convo_memory.touch()  # back after a long break: summarize the previous conversation
         if inp.source != "keyboard":
             print(f"{DIM}you{' (hud)' if inp.source == 'hud' else ''}:{RESET} {heard}")
         bus.message("user", heard)
@@ -243,7 +245,8 @@ def main() -> None:
         if cmd in QUIT:
             break
         if cmd in {"reset", "new conversation", "start over"}:
-            brain.reset()
+            convo_memory.catch_up_in_background(final=True)  # keep a short note of what was cleared
+            brain.close()  # reconnects on the next request, by when that note is usually written
             print(f"{DIM}(conversation cleared){RESET}")
             continue
 
@@ -275,8 +278,15 @@ def main() -> None:
         bus.set_state("idle")
 
     brain.close()
+    saving = convo_memory.save_on_quit()  # summarize this conversation while saying goodbye
     print(f"{CYAN}Goodbye.{RESET}")
     mouth.say("Goodbye.")
+    if saving:
+        print(f"{DIM}(saving a short note of this conversation for next time; Ctrl-C skips){RESET}")
+        try:
+            saving.join(timeout=convo_memory.QUIT_TIMEOUT)
+        except KeyboardInterrupt:
+            pass  # the log is still there; the next startup summarizes it
 
 
 class KeyWatch:
