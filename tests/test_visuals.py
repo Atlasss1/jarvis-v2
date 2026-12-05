@@ -11,6 +11,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+import xml.etree.ElementTree as ET
 from pathlib import Path
 from unittest import mock
 
@@ -160,6 +161,22 @@ class SheetTest(unittest.TestCase):
         self.assertEqual(kinds, {"bullets", "svg", "chart", "image"})
         img = visuals.build(**sheet["beats"][3]["visual"])
         self.assertEqual(img["content"], "/visuals/exo/mark1_render.png")
+
+    def test_episode_2_sheets(self):
+        """Night Shift Labs Ep. 2 (the nervous system): five short segments, each under ~45 s,
+        always "sir", same numbers as the plan (18 Nm cap, 10% dead band)."""
+        names = ["exo_ep02_parts", "exo_ep02_how_emg", "exo_ep02_calibration", "exo_ep02_failsafe", "exo_ep02_outro"]
+        for name in names:
+            sheet = visuals.load_sheet(name)
+            spoken = " ".join(b.get("say", "") for b in sheet["beats"])
+            self.assertIn("sir", spoken, name)
+            self.assertLess(sum(visuals.beat_seconds(b["say"]) for b in sheet["beats"] if b.get("say")), 45, name)
+        cal = visuals.load_sheet("exo_ep02_calibration")
+        chart = visuals.build(**cal["beats"][1]["visual"])["content"]
+        self.assertEqual(max(chart["series"][0]["values"]), 18)
+        self.assertEqual(chart["series"][0]["values"][:2], [0, 0])  # dead band
+        for svg in ("emg_signal.svg", "emg_wiring.svg"):
+            ET.fromstring((STATIC / "visuals" / "exo" / svg).read_text())  # well-formed XML
 
     def test_unknown_or_tricky_names(self):
         for name in ("nope", "../../etc/passwd", ""):

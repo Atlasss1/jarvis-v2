@@ -1,0 +1,20 @@
+{
+  "title": "Ep. 2 · the fail-safe",
+  "about": "Night Shift Labs Episode 2, segment 4 at ~6:30. Play it right AFTER the pad-pull take, so Jarvis explains what the viewer just saw.",
+  "beats": [
+    {
+      "visual": {"kind": "bullets", "title": "Fail-safe · assist goes to zero when",
+                 "content": ["Signal flat · a pad fell off",
+                             "Signal pinned at max · a wire shorted",
+                             "No data for 100 ms · Wi-Fi dropped",
+                             "Triceps flex · 'let go' (2nd sensor, later)"],
+                 "caption": "Tested today, before there's a motor to hurt anyone."},
+      "say": "That's the most important test today, sir. If the signal goes flat, slams to the maximum, or stops arriving, I assume something is wrong, and the assist goes to zero."
+    },
+    {
+      "visual": {"kind": "svg", "title": "And behind it, the hardware", "content": "visuals/exo/safety_chain.svg",
+                 "caption": "Next episode: the e-stop opens the relay, so no software can keep the motor powered."},
+      "say": "I'd rather the exoskeleton do nothing than do the wrong thing. And when the motor arrives, a big red button sits behind all of this, in hardware."
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "title": "Ep. 2 · next time",
+  "about": "Night Shift Labs Episode 2, segment 5 at ~7:40: the hand-off to Episode 3.",
+  "beats": [
+    {
+      "visual": {"kind": "image", "title": "Mark I · progress", "content": "visuals/exo/mark1_render.png",
+                 "caption": "Nervous system ✓ · Muscle next · Skeleton after that"},
+      "say": "The nervous system works, sir. I can feel every rep now."
+    },
+    {
+      "visual": {"kind": "title", "title": "NEXT: THE MUSCLE", "content": "First motor spin · the e-stop · how strong is it really?"},
+      "say": "Next time, the muscle: a brushless joint actuator, a big red emergency stop, and a luggage scale to find out how strong it really is."
+    }
+  ]
+}
