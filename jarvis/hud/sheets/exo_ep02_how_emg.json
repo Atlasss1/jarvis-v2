@@ -1,0 +1,22 @@
+{
+  "title": "Ep. 2 · how EMG works",
+  "about": "Night Shift Labs Episode 2, segment 2 at ~1:50: what EMG is and how it's wired. Uses emg_signal.svg and emg_wiring.svg.",
+  "beats": [
+    {
+      "visual": {"kind": "svg", "title": "What the sensor actually sees", "content": "visuals/exo/emg_signal.svg",
+                 "caption": "Raw EMG is a few millivolts, positive and negative. The MyoWare turns it into one smooth 'effort' signal."},
+      "say": "Every time you flex, sir, thousands of muscle fibers fire at once. Together they make a tiny electrical signal, a few millivolts, right through your skin. That's EMG."
+    },
+    {
+      "say": "The MyoWare picks it up, flips the negative half up, and smooths it into one clean number: how hard you're trying."
+    },
+    {
+      "visual": {"kind": "svg", "title": "Wiring the nervous system", "content": "visuals/exo/emg_wiring.svg",
+                 "caption": "Three wires: 3.3 V, ground, and ENV into an ADC1 pin. Power bank only."},
+      "say": "Three wires: power, ground, and that signal into the ESP32. It reads your muscle five hundred times a second and sends it to me over Wi-Fi."
+    },
+    {
+      "say": "And it runs on a power bank, not the wall. While those pads are on your skin, nothing they touch is plugged into an outlet."
+    }
+  ]
+}

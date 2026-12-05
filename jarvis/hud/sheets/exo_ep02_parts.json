@@ -1,0 +1,20 @@
+{
+  "title": "Ep. 2 · status report",
+  "about": "Night Shift Labs Episode 2 (the nervous system), segment 1 at ~0:50, right after the unboxing. If the actuator has already arrived, delete the last beat (see EPISODE_02_PLAN.md, section 4).",
+  "beats": [
+    {
+      "visual": {"kind": "bullets", "title": "Mark I · what's here",
+                 "content": ["MyoWare 2.0 muscle sensor · ✓",
+                             "Electrode pads · ✓",
+                             "ESP32 · ✓",
+                             "USB power bank · ✓",
+                             "Brushless actuator · in transit"],
+                 "caption": "Episode 2 needs only the top four."},
+      "say": "Status report, sir. Everything for the nervous system is here: the muscle sensor, the electrode pads, and the ESP32. That's all we need today."
+    },
+    {
+      "visual": {"kind": "title", "title": "EPISODE 2", "content": "THE NERVOUS SYSTEM"},
+      "say": "The motor is still on its way, so today we're giving me something more important than strength. A way to feel your muscles."
+    }
+  ]
+}

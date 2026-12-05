@@ -80,6 +80,7 @@ While Jarvis explains something visual, it can put a holographic panel over the 
 **Sheets included:**
 - **`exo_explainer`** (7 beats, about 60 s): the Mark I segment from the exoskeleton README §12. Title, then the EMG flow diagram, the elbow-assist diagram, a torque chart, the safety card, the gym-test diagram and a closing title.
 - **`exo_build_overview`** (4 beats): the priority-1 order list, the wiring and kill-chain diagram, the proportional-control chart and the Holo-Viewer concept render.
+- **Night Shift Labs Episode 2 (the nervous system)**, five short segments, one per spot where Jarvis talks in the episode (plan: `~/jarvis-nightshift/projects/exoskeleton/EPISODE_02_PLAN.md`): `exo_ep02_parts` (status report, ~19 s), `exo_ep02_how_emg` (EMG signal stages + battery-only wiring, ~40 s), `exo_ep02_calibration` (rest/max + what the motor will do, ~31 s), `exo_ep02_failsafe` (play it right after the pad-pull take, ~23 s), `exo_ep02_outro` (next: the muscle, ~15 s).
 
 **To make your own:** copy a sheet, put SVGs or images in `static/visuals/`, and run `python -m unittest tests.test_visuals`. It checks every sheet and file.
 

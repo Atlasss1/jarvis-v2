@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 400" font-family="Chakra Petch, Avenir Next Condensed, sans-serif">
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#46d9ff"/></marker>
+  </defs>
+  <g fill="none" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+    <!-- arm with electrodes -->
+    <path d="M30 150 C60 120 150 118 190 150 C150 182 60 180 30 150 Z" stroke="#46d9ff"/>
+    <circle cx="95" cy="150" r="9" stroke="#6ef2c4"/><circle cx="130" cy="150" r="9" stroke="#6ef2c4"/>
+    <circle cx="178" cy="200" r="9" stroke="#ffb547"/>
+    <path d="M178 191 C178 175 170 165 160 160" stroke="#ffb547" stroke-opacity=".7"/>
+    <!-- MyoWare -->
+    <rect x="235" y="110" width="120" height="80" rx="10" stroke="#46d9ff"/>
+    <!-- three wires -->
+    <path d="M355 132 H440" stroke="#ff6b6b"/>
+    <path d="M355 150 H440" stroke="#6d8a9a"/>
+    <path d="M355 168 H440" stroke="#6ef2c4"/>
+    <!-- ESP32 -->
+    <rect x="440" y="100" width="130" height="100" rx="6" stroke="#46d9ff"/>
+    <path d="M460 100 v-12 M480 100 v-12 M500 100 v-12 M520 100 v-12 M540 100 v-12 M460 200 v12 M480 200 v12 M500 200 v12 M520 200 v12 M540 200 v12" stroke="#46d9ff"/>
+    <!-- power bank -->
+    <rect x="445" y="270" width="120" height="60" rx="10" stroke="#6ef2c4"/>
+    <path d="M505 268 V214" stroke="#6ef2c4" marker-end="url(#arr)"/>
+    <!-- wifi arcs -->
+    <path d="M600 150 a22 22 0 0 1 0 -30 M612 160 a38 38 0 0 1 0 -50 M624 170 a54 54 0 0 1 0 -70" stroke="#46d9ff"/>
+    <!-- Mac / HUD -->
+    <rect x="680" y="85" width="150" height="100" rx="6" stroke="#46d9ff"/>
+    <path d="M740 185 v20 M715 205 h50" stroke="#46d9ff"/>
+    <path d="M695 160 C715 160 720 125 740 125 C760 125 765 160 815 160" stroke="#6ef2c4"/>
+    <!-- wall plug, crossed out -->
+    <rect x="690" y="270" width="40" height="50" rx="5" stroke="#ff6b6b"/>
+    <path d="M700 270 v-14 M720 270 v-14" stroke="#ff6b6b"/>
+    <path d="M675 255 L745 335 M745 255 L675 335" stroke="#ff6b6b" stroke-width="4"/>
+  </g>
+  <g text-anchor="middle" letter-spacing="2" font-size="16" fill="#d3ecf7">
+    <text x="110" y="238">BICEP</text><text x="295" y="222">MYOWARE 2.0</text>
+    <text x="505" y="240">ESP32</text><text x="755" y="232">JARVIS HUD</text><text x="505" y="352">USB POWER BANK</text>
+  </g>
+  <g text-anchor="middle" fill="#6d8a9a" font-size="12" font-family="IBM Plex Mono, Menlo, monospace">
+    <text x="110" y="258">2 on the muscle, 1 on the bone</text>
+    <text x="398" y="125">3.3V</text><text x="398" y="146">GND</text><text x="398" y="186">ENV → GPIO34</text>
+    <text x="625" y="200">Wi-Fi</text>
+    <text x="710" y="358" fill="#ff6b6b">no wall power</text>
+    <text x="710" y="374" fill="#ff6b6b">while wired up</text>
+  </g>
+  <text x="300" y="390" fill="#46d9ff" font-size="17" text-anchor="middle" letter-spacing="3">BATTERY + WI-FI ONLY WHILE THE PADS ARE ON</text>
+</svg>
