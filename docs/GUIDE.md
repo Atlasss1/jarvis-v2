@@ -363,6 +363,8 @@ The startup log shows what's in use, e.g. `Speech: base.en (faster-whisper) on c
 | `JARVIS_SCREEN_APPS` | any app not off limits | comma-separated app names screen control may drive, e.g. `Safari,Google Chrome` |
 | `JARVIS_VOICE_APPROVAL` | `on` | `off`: approvals only from the terminal or dashboard, not by voice |
 | `JARVIS_STAY_QUIET` | `on` | `off`: answer everything the mic hears, even if it doesn't sound like it's for Jarvis |
+| `JARVIS_ADDRESS` | `off` | `name`: drop spoken phrases that don't say "Jarvis" before Claude sees them, except follow-ups (see Strict name mode) |
+| `JARVIS_FOLLOWUP_SECONDS` | `20` | with `JARVIS_ADDRESS=name`: how long after Jarvis speaks you can answer without the name (`0` = always say it) |
 | `JARVIS_CONVO_MEMORY` | `on` | `off`: don't summarize conversations or load them on startup (see Conversation memory) |
 | `JARVIS_CONVO_MEMORY_LOAD` | `3` | how many recent conversation notes Jarvis reads on startup (0 to 10) |
 | `DISCORD_BOT_TOKEN` | none | turns on the Discord bridge (see Discord) |
@@ -422,3 +424,23 @@ memory. Camera light comes on ~1 s per check; a match is reused for `JARVIS_FACE
 `JARVIS_FACE_THRESHOLD` overrides. `JARVIS_FACE_CPU=1` if Vision errors out.
 
 **Forget:** `... list`, `... forget NAME [--face]`, or delete `data/voiceprints.json` / `data/faceprints.json`.
+
+## Strict name mode: only phrases that say "Jarvis" (optional, OFF by default)
+
+Set `JARVIS_ADDRESS=name` in `.env` and restart. Every spoken phrase is still transcribed on the Mac, but one that
+doesn't contain "Jarvis" is dropped right there. TV, music, the cat and side conversations never reach Claude, so
+nothing gets answered by mistake and no Claude call is spent on them. You'll see
+`(ignored "...": didn't say "Jarvis")` in the terminal and "(stayed quiet: no "Jarvis", so not for me)" on the HUD.
+
+- **The name can be anywhere:** "Jarvis, what's the weather?" and "What's the weather, Jarvis?" both count.
+  So do the usual mishearings: Jervis and Javis anywhere, and Travis, drivers, Jonas or service as the first word.
+- **Follow-ups don't need it.** For `JARVIS_FOLLOWUP_SECONDS` (default 20) after Jarvis finishes speaking a reply or an
+  announcement, and after any phrase that said the name, you can just say "yeah" or "go ahead". Claude still decides
+  whether those were for it, as today.
+- **What it doesn't touch:** spoken yes/no approvals, typing, the HUD and Discord.
+- **Stacks with the identity gate:** with `JARVIS_GATE=voice` as well, a phrase has to say "Jarvis" and be in your
+  voice.
+- **`--wake` is different:** it waits for the sound "Hey Jarvis" (openWakeWord) before it records, so the filter is skipped
+  there.
+- **Trade-off:** a first request without the name ("Help me.") is dropped. Say it again with "Jarvis".
+

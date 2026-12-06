@@ -2,6 +2,7 @@
 
     python -m jarvis            # voice: keeps listening after each reply; any key switches to typing
     python -m jarvis --wake     # same, but each request starts with "Hey Jarvis"
+                                # (or JARVIS_ADDRESS=name: only phrases that say "Jarvis" anywhere, plus follow-ups)
     python -m jarvis --text     # type instead of talk (replies still spoken; add --mute to silence)
     python -m jarvis --hud      # also open the full-screen dashboard in your browser
     python -m jarvis --echo-cancel   # ignore what the Mac itself is playing (or JARVIS_ECHO_CANCEL=on)
@@ -36,7 +37,7 @@ load_dotenv(Path(__file__).resolve().parents[1] / ".env")
 
 from claude_agent_sdk import CLINotFoundError  # noqa: E402
 
-from . import convo_memory, tools  # noqa: E402
+from . import address, convo_memory, tools  # noqa: E402
 from .brain import Brain, NotSignedIn, is_quiet  # noqa: E402
 from .auto import presence  # noqa: E402
 from .hud import bus  # noqa: E402
@@ -261,6 +262,7 @@ def main() -> None:
             brain.note(a["text"])
             previous = bus.state
             mouth.say(a["text"])
+            address.get().open_window()  # so "yes, go ahead" works after "Want me to...?"
             bus.set_state(previous)
 
     def deliver_while_typing() -> None:  # in typing mode the mic is off, so it's safe to speak right away
@@ -278,7 +280,9 @@ def main() -> None:
 
     print(f"{CYAN}JARVIS online.{RESET} " + (
         "Type a request." if args.text else
-        'Say "Hey Jarvis" to begin.' if args.wake else "Just start talking.")
+        'Say "Hey Jarvis" to begin.' if args.wake else
+        'Say "Jarvis" in your request (strict name mode is on).' if address.get().enabled else
+        "Just start talking.")
         + f" {DIM}('reset' clears the conversation, 'quit' exits){RESET}")
     mouth.say("Jarvis online.")
 
@@ -333,6 +337,7 @@ def main() -> None:
         print(f"{CYAN}jarvis:{RESET} {reply}\n")
         bus.message("jarvis", reply)
         mouth.say(reply)
+        address.get().open_window()  # with JARVIS_ADDRESS=name, answer back without repeating "Jarvis"
         bus.set_state("idle")
 
     if remote:
@@ -452,6 +457,15 @@ class Input:
         gate = id_gate.get()
         check = gate.start(audio) if gate.enabled and audio.size else None  # runs alongside Whisper
         text = self.ears.transcribe(audio)
+        if text and not self.args.wake:  # JARVIS_ADDRESS=name: must say "Jarvis" (off by default)
+            from . import address
+            verdict = address.get().check(text)
+            if not verdict.allow:  # TV, music, side conversations: dropped here, never sent to Claude
+                print(f"{DIM}(ignored \"{text}\": {verdict.describe()}){RESET}", flush=True)
+                bus.message("user", text)
+                bus.message("jarvis", '(stayed quiet: no "Jarvis", so not for me)', kind="ignored")
+                self.fresh = False
+                return ""
         if check is not None and text:
             decision = check.result()
             if not decision.allow:  # not an enrolled voice/face: drop it before it reaches Claude
