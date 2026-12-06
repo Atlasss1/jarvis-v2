@@ -401,3 +401,24 @@ To add a skill, write a function in `jarvis/tools/` with the `@tool(...)` decora
 - Only web search/fetch and Jarvis's own tools are enabled. Claude Code's file and shell tools, your Claude Code settings, CLAUDE.md files and plugins are all switched off.
 - Calendar listing via AppleScript may miss repeating events.
 - The wake-word model downloads from the openWakeWord GitHub releases on first `--wake` run.
+
+## Identity gates: only answer you (voiceprint / face) — optional, OFF by default
+
+Set `JARVIS_GATE` in `.env` to `off` (default), `voice`, `face`, `either` or `both`. Only spoken requests are gated
+(typing, the HUD and Discord aren't). Checks run alongside speech-to-text. Every decision goes to `data/gate.jsonl`
+(scores only). Rejected speech is shown as "(stayed quiet: not a voice or face I know)" and never reaches Claude.
+
+**Voice:** `.venv/bin/python -m jarvis.identity enroll-voice McKade` (read the prompts for 60 s at your usual spot),
+then `... test-voice` (live ACCEPT/reject with scores). Enroll others the same way (`enroll-voice Veronica`), or from a
+recording with `--file`. Built-in backend (numpy) works out of the box. For real accuracy, drop a speaker model in
+`data/models/` and re-enroll:
+`mkdir -p data/models && curl -L -o data/models/wespeaker_en_voxceleb_resnet34.onnx https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/wespeaker_en_voxceleb_resnet34.onnx`
+Tuning: `JARVIS_VOICE_THRESHOLD` (overrides the personal one), `JARVIS_GATE_STICKY` (s a short "yes" rides on the last
+accepted request, default 60), `JARVIS_VOICEPRINT_BACKEND=auto|builtin|onnx`.
+
+**Face:** `... enroll-face McKade a.jpg b.jpg c.jpg` (or `--webcam 5`), then `... test-face`. Uses Apple Vision through
+`data/bin/jarvis-face` (built on first use). Only feature vectors are saved (`data/faceprints.json`); check frames stay in
+memory. Camera light comes on ~1 s per check; a match is reused for `JARVIS_FACE_FRESH` s (default 20).
+`JARVIS_FACE_THRESHOLD` overrides. `JARVIS_FACE_CPU=1` if Vision errors out.
+
+**Forget:** `... list`, `... forget NAME [--face]`, or delete `data/voiceprints.json` / `data/faceprints.json`.
