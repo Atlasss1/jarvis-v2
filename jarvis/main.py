@@ -448,7 +448,18 @@ class Input:
         if audio is None:
             return self._stopped(keys.key)
         bus.set_state("transcribing")
+        from .identity import gate as id_gate
+        gate = id_gate.get()
+        check = gate.start(audio) if gate.enabled and audio.size else None  # runs alongside Whisper
         text = self.ears.transcribe(audio)
+        if check is not None and text:
+            decision = check.result()
+            if not decision.allow:  # not an enrolled voice/face: drop it before it reaches Claude
+                print(f"{DIM}(ignored \"{text}\": {decision.describe()}){RESET}", flush=True)
+                bus.message("user", text)
+                bus.message("jarvis", "(stayed quiet: not a voice or face I know)", kind="ignored")
+                self.fresh = False
+                return ""
         self.fresh = bool(text)  # after background noise, keep listening quietly
         return text
 
