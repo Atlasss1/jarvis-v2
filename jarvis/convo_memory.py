@@ -122,11 +122,16 @@ def read_log() -> List[dict]:
 
 # ----- turning the log into sessions -----
 
+# Markers for phrases Jarvis stayed quiet for: not for it ("ignored"), or it was out of Claude usage
+# ("limit") or failing ("error"; see limits.py). The overheard phrase before each is dropped too.
+SILENT_KINDS = {"ignored", "limit", "error"}
+
+
 def clean(msgs: List[dict]) -> List[dict]:
     """Drop speech that wasn't meant for Jarvis (and its "stayed quiet" marker) and empty lines."""
     out: List[dict] = []
     for m in msgs:
-        if m.get("kind") == "ignored":
+        if m.get("kind") in SILENT_KINDS:
             if out and out[-1].get("role") == "user":
                 out.pop()  # the overheard line that Jarvis stayed quiet for
             continue
@@ -159,7 +164,7 @@ def _line(m: dict, limit: int) -> str:
         return f"{'user' if m.get('role') == 'user' else 'jarvis'} (Discord): {text}"
     if m.get("role") == "user":
         return f"user: {text}"
-    if m.get("kind") and m.get("kind") not in {"", "ignored"}:
+    if m.get("kind") and m.get("kind") not in {""} | SILENT_KINDS:
         return f"(Jarvis, on its own) {text}"
     return f"jarvis: {text}"
 
