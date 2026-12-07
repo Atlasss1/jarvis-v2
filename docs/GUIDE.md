@@ -306,6 +306,10 @@ choose, and ignores everyone else (strangers don't even get a reply).
   alerts) is also sent to your DMs while you're away. "Away" means the Mac has been idle for 5 minutes, or
   you've messaged from Discord in the last 30. `JARVIS_DISCORD_NOTIFY=always` / `off` changes that. You can
   also ask "DM me that list" (the `send_discord_message` tool).
+- **Night shift messages:** night shift can't send anything itself, but if a task says "send me a Discord
+  message with…", it writes the message to `~/jarvis-nightshift/reports/<date>.discord.md`. When the shift
+  ends, Jarvis DMs that file to you (away or not; only to you). Without Discord, it becomes a quiet
+  announcement for the morning briefing. A file from an earlier run isn't sent again.
 - **"reset"** clears the conversation, like at the Mac. **"quit"** doesn't work from Discord: Jarvis can
   only be shut down at the Mac.
 - **Logging:** Discord conversations go in the same log as voice (marked as Discord), so conversation

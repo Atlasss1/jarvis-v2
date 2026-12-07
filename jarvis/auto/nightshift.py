@@ -46,7 +46,10 @@ reviews and merges it in the morning.
 - To run Python, use {MAIN_REPO}/.venv/bin/python (e.g. with PYTHONPATH={CLONE}). Don't start Jarvis \
 itself, play audio, or open apps. You can't install packages into that environment; if you need one, \
 say so in the report.
-- You can't send email or messages. Drafting emails, adding notes and reminders are fine when clearly useful.
+- You can't send email or messages yourself. Drafting emails, adding notes and reminders are fine when clearly useful.
+- If a task asks you to message the user (e.g. "send me a Discord message with the links"), write that \
+message, in plain Markdown under 1,800 characters, to {ROOT}/reports/<today's date>.discord.md. When the \
+shift ends, Jarvis DMs it to the user on Discord (only to the user; nobody else can receive it).
 
 Your report is the most important output. Keep {ROOT}/reports/<today's date>.md up to date as you go \
 (write it early and update it, in case you're stopped partway): what you worked on, what's done, what's \
@@ -101,6 +104,7 @@ class NightShift:
                 summary = _summarize(report) if report_written_since(report, self.started_at) else ""
                 if not summary and self.error:
                     bus.tool("night_shift_error", {"error": self.error[:300]})
+                deliver_owner_message(owner_message_path(report), self.started_at)
                 if summary:
                     store.set_state("night_report_unread", summary)
                     store.set_state("night_report_path", str(report))
@@ -227,6 +231,32 @@ def report_written_since(report: Path, started_at: float) -> bool:
         return report.stat().st_mtime >= started_at - 2
     except OSError:
         return False
+
+
+OWNER_MESSAGE_LIMIT = 6000  # Discord splits long messages; this just stops a runaway file
+
+
+def owner_message_path(report: Path) -> Path:
+    """reports/<date>.md -> reports/<date>.discord.md: the message night shift wants DMed to the user."""
+    return report.with_name(report.stem + ".discord.md")
+
+
+def deliver_owner_message(path: Path, started_at: float) -> str:
+    """DM the message this run left for the user (see SYSTEM). Returns "sent", "fallback" or "" (nothing to send).
+    Only a file written during this run counts, so a later run the same day doesn't send it again.
+    Without Discord it becomes a quiet announcement, so it still reaches the morning briefing."""
+    if not report_written_since(path, started_at):
+        return ""
+    try:
+        text = path.read_text().strip()[:OWNER_MESSAGE_LIMIT]
+    except OSError:
+        return ""
+    if not text:
+        return ""
+    if bus.message_owner(text):
+        return "sent"
+    announce("Night shift left you a message (Discord isn't connected): " + text[:250], quiet=True)
+    return "fallback"
 
 
 def result_error_text(msg) -> str:
