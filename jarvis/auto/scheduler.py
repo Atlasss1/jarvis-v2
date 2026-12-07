@@ -5,6 +5,7 @@ import threading
 import time
 from datetime import datetime
 
+from .. import limits
 from ..hud import bus
 from . import jobs, presence, store
 from .nightshift import announce, night, publish_status
@@ -76,7 +77,8 @@ def tick(now: datetime) -> None:
             announce(text, quiet=_quiet())
 
     # ----- night shift: start when you're away, stop when you're back -----
-    if s["night_shift_enabled"] and not night.active:
+    # (not while out of Claude usage: it would fail at once and use up tonight's start; see limits.py)
+    if s["night_shift_enabled"] and not night.active and not limits.paused():
         fingerprint = task_fingerprint(store.load()["night_tasks"])
         idle = presence.idle_seconds()
         tonight = now.date().isoformat() if now.hour >= 12 else datetime.fromtimestamp(now.timestamp() - 86400).date().isoformat()

@@ -18,9 +18,10 @@ from datetime import datetime
 from pathlib import Path
 from typing import Optional
 
-from claude_agent_sdk import AssistantMessage, ClaudeAgentOptions, ClaudeSDKClient, ResultMessage, ToolUseBlock
+from claude_agent_sdk import (AssistantMessage, ClaudeAgentOptions, ClaudeSDKClient, RateLimitEvent, ResultMessage,
+                               ToolUseBlock)
 
-from .. import brain
+from .. import brain, limits
 from ..hud import bus
 from ..hud.bus import recent_conversation
 from . import llm, presence, store
@@ -60,6 +61,7 @@ class NightShift:
         self.reason = ""
         self.started_at = 0.0
         self.error = ""  # why the last run failed, if it did
+        self.limited = False  # the last run stopped on the Claude usage limit
         self._stop = threading.Event()
         self._thread: Optional[threading.Thread] = None
 
@@ -85,7 +87,7 @@ class NightShift:
     def _run(self) -> None:
         date = datetime.now().strftime("%Y-%m-%d")
         report = ROOT / "reports" / f"{date}.md"
-        self.error = ""
+        self.error, self.limited = "", False
         try:
             branch = prepare_workspace(date)
             asyncio.run(self._work(date, branch, report))
@@ -109,6 +111,10 @@ class NightShift:
             finally:
                 try:  # the scheduler uses this to avoid rerunning right away for the same tasks
                     store.set_state("night_ended_at", time.time())
+                    if self.limited and self.reason.startswith("overnight"):
+                        # Stopped by the usage limit: let tonight's shift start again once it resets
+                        # (the scheduler waits while limits.paused()). It continues the same branch.
+                        store.set_state("night_started_for", None)
                 except Exception:
                     pass
                 self.active = False
@@ -156,9 +162,13 @@ class NightShift:
         async with ClaudeSDKClient(options=options) as client:
             await client.query(prompt)
             watcher = asyncio.create_task(self._watch_stop(client))
+            limit_reset = None
             try:
                 async for msg in client.receive_response():
-                    if isinstance(msg, AssistantMessage):
+                    if isinstance(msg, RateLimitEvent):
+                        if msg.rate_limit_info.status == "rejected":
+                            limit_reset = msg.rate_limit_info.resets_at
+                    elif isinstance(msg, AssistantMessage):
                         for block in msg.content:
                             if isinstance(block, ToolUseBlock):
                                 name = block.name.replace("mcp__jarvis__", "")
@@ -170,6 +180,10 @@ class NightShift:
                         if msg.is_error:  # say why, so a run that dies in one turn isn't a mystery
                             self.error = result_error_text(msg)
                             _append_log(date, f"ERROR_RESULT {self.error}")
+                            if brain.is_limit(msg.result or "", msg, limit_reset):
+                                self.limited = True
+                                until = limits.hit(msg.result or self.error, limit_reset)
+                                _append_log(date, f"USAGE_LIMIT paused until {datetime.fromtimestamp(until):%H:%M}")
             finally:
                 watcher.cancel()
 

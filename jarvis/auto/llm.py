@@ -7,7 +7,7 @@ from typing import Iterable, Optional
 
 from claude_agent_sdk import ClaudeAgentOptions, ResultMessage, create_sdk_mcp_server, query
 
-from .. import brain
+from .. import brain, limits
 from ..tools import registry
 
 # Jarvis tools that are safe to run with nobody watching: they read things, or only create
@@ -33,7 +33,12 @@ def tool_server(names: Iterable[str]):
 
 def ask(prompt: str, system: str = SPOKEN_STYLE, tools: Optional[Iterable[str]] = None,
         web: bool = False, effort: str = "low", max_turns: int = 20) -> str:
-    """Run one prompt to completion and return Claude's final text. Blocks the calling thread."""
+    """Run one prompt to completion and return Claude's final text. Blocks the calling thread.
+    Raises limits.UsageLimit (a RuntimeError) on the usage limit, and right away while Jarvis is paused
+    for one, so background jobs don't keep hitting it."""
+    until = limits.paused_until()
+    if until:
+        raise limits.UsageLimit("paused for the usage limit", until, fresh=False)
     builtin = ["WebSearch", "WebFetch"] if web else []
     servers, allowed = {}, list(builtin)
     if tools:
@@ -52,6 +57,10 @@ def ask(prompt: str, system: str = SPOKEN_STYLE, tools: Optional[Iterable[str]] 
         async for msg in query(prompt=prompt, options=options):
             if isinstance(msg, ResultMessage):
                 if msg.is_error:
+                    if brain.is_limit(msg.result or "", msg):
+                        e = limits.UsageLimit(msg.result or "usage limit")
+                        limits.hit(e)
+                        raise e
                     raise RuntimeError(msg.result or msg.subtype)
                 text = (msg.result or "").strip()
         return text
