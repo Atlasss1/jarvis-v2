@@ -32,5 +32,5 @@
     <text x="710" y="276">smooth it out</text>
     <text x="710" y="294">0 - 3.3 V → ESP32</text>
   </g>
-  <text x="430" y="360" fill="#46d9ff" font-size="19" text-anchor="middle" letter-spacing="3">THE MYOWARE DOES ALL THREE · JARVIS READS STEP 3</text>
+  <text x="430" y="360" fill="#46d9ff" font-size="19" text-anchor="middle" letter-spacing="3">THE SENSOR + ESP32 DO ALL THREE · JARVIS READS STEP 3</text>
 </svg>

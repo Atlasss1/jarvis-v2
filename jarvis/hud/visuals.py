@@ -8,6 +8,8 @@ One visual is on screen at a time (the "stage", over the reactor). Kinds:
   mermaid   a diagram from Mermaid    content = Mermaid source (rendered in the browser)
   chart     bar or line chart         content = {"type": "bar"|"line", "labels": [...],
                                                   "series": [{"name": ..., "values": [...]}], "unit": "Nm"}
+  emg       live muscle graph         content = {"sim": bool}; the data arrives as "emg" stream events
+                                      from hud/emg_live.py (Night Shift Labs Ep. 2)
   image     a picture or 3D render    content = a static file ("visuals/...") or a path inside an
                                                 allowed folder (see allowed_dirs())
 
@@ -40,7 +42,7 @@ STATIC = HERE / "static"
 SHEETS = HERE / "sheets"
 REPO = HERE.parents[1]
 
-KINDS = ("title", "bullets", "svg", "mermaid", "chart", "image")
+KINDS = ("title", "bullets", "svg", "mermaid", "chart", "image", "emg")
 IMAGE_TYPES = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif",
                ".webp": "image/webp", ".svg": "image/svg+xml"}
 MAX_SVG = 200_000
@@ -172,6 +174,9 @@ def build(kind: str, title: str = "", content=None, caption: str = "", duration:
         v["content"] = {"type": "line" if spec.get("type") == "line" else "bar", "labels": labels,
                         "series": series, "unit": str(spec.get("unit", ""))[:12],
                         "y_label": str(spec.get("y_label", ""))[:40]}
+    elif kind == "emg":
+        spec = content if isinstance(content, dict) else {}
+        v["content"] = {"sim": bool(spec.get("sim"))}
     elif kind == "image":
         ref = str(content or "").strip()
         if _static_path(ref):

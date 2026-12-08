@@ -63,6 +63,11 @@ class Bus:
         self.panels[name] = data
         self._send({"type": "panel", "name": name, "data": data})
 
+    def stream(self, event: dict) -> None:
+        """A live high-rate event (e.g. {"type": "emg", ...} 25x a second): sent to open pages only, never stored."""
+        if self._subs:
+            self._send(event)
+
     def visual(self, data: Optional[dict]) -> None:
         """Put a visual on the HUD's stage (None clears it). See hud/visuals.py for the shapes."""
         self.current_visual = data

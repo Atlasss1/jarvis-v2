@@ -302,6 +302,22 @@ body[data-state="offline"] .hud { filter: saturate(.4); }
   .top { flex-wrap: wrap; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+/* live EMG panel (hud/emg_live.py) */
+.vis-emg { width: min(1100px, 100%); }
+.emg { width: 100%; display: flex; flex-direction: column; gap: 10px; position: relative; }
+.emg-top { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; }
+.emg-big b { font-size: clamp(64px, 9vw, 120px); font-weight: 700; color: var(--cyan); text-shadow: 0 0 30px rgba(70,217,255,.6); line-height: .9; }
+.emg-big small, .emg-assist span, .emg-assist small { font-family: var(--mono); font-size: 13px; letter-spacing: .2em; color: var(--muted); margin-left: 8px; }
+.emg-assist { display: grid; justify-items: end; gap: 4px; min-width: 260px; }
+.emg-assist b { font-size: 34px; color: var(--mint); }
+.emg-assist i { width: 260px; height: 8px; border: 1px solid var(--line); background: linear-gradient(90deg, var(--mint) calc(var(--a, 0) * 100%), transparent 0); }
+.emg canvas { width: 100%; height: auto; border: 1px solid var(--line); background: rgba(0,0,0,.25); }
+.emg-banner { position: absolute; left: 50%; top: 52%; transform: translate(-50%, -50%); font-size: 34px; font-weight: 700; letter-spacing: .14em;
+  padding: 10px 22px; color: var(--cyan); border: 2px solid var(--cyan); background: rgba(4,14,22,.85); display: none; white-space: nowrap; }
+.emg-banner.on { display: block; }
+.emg-banner.bad { color: #ff5a64; border-color: #ff5a64; box-shadow: 0 0 30px rgba(255,80,90,.5); animation: blink 1s infinite; }
+.emg-foot { display: flex; gap: 22px; font-family: var(--mono); font-size: 12.5px; letter-spacing: .12em; color: var(--muted); }
+.emg-keys { margin-left: auto; } body.present .emg-keys { display: none; }
 </style>
 </head>
 <body data-state="offline">
@@ -629,6 +645,7 @@ function connect() {
         window.HudVisuals?.show(ev.visual || null, TOKEN);
         break;
       case "visual": window.HudVisuals?.show(ev.visual, TOKEN); break;
+      case "emg": window.HudVisuals?.emg(ev); break;
       case "screen": showScreen(ev); break;
       case "approval": showApproval(ev); break;
       case "approval_done": hideApproval(ev.id); break;
