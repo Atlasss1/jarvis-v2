@@ -20,6 +20,11 @@ Now (JARVIS_TTS_PLAYBACK=render, the default):
   If rendering fails (an odd voice, a sandbox), it falls back to plain `say` for that sentence and
   logs "mode": "direct", so speech never goes silent because of this.
 
+Voice engine (Dec 9, 2026): with ELEVENLABS_API_KEY set, each sentence is rendered by ElevenLabs
+(voice JARVIS_VOICE_ID, default MwOamgNkhLHYg982V5m3, model eleven_flash_v2_5, streaming endpoint)
+instead of `say -o`; any failure (no network, out of credits, bad key) falls back to `say` for that
+sentence automatically. See eleven.py. JARVIS_TTS_ENGINE=say keeps the macOS voice.
+
 JARVIS_TTS_PLAYBACK=direct restores the old one-shot `say`. JARVIS_SPEECH_RETRY=off stops the
 replay. `python -m jarvis --speech-test` speaks a test paragraph and prints what the log saw.
 """
@@ -184,6 +189,18 @@ def summarize(records: List[dict]) -> str:
     direct = sum(1 for r in said if r.get("mode") == "direct")
     lines = [f"{len(said)} sentences spoken, {len(cuts)} cut out"
              + (f", {direct} played with plain say (rendering failed)" if direct else "") + "."]
+    eleven = [r for r in said if r.get("engine") == "eleven" and not r.get("retry")]
+    fell = [r for r in said if r.get("fallback") and not r.get("retry")]
+    if eleven or fell:
+        firsts = sorted(r["first_audio_s"] for r in eleven if r.get("first_audio_s"))
+        med = f", median {firsts[len(firsts) // 2]:.2f} s to first audio" if firsts else ""
+        line = f"ElevenLabs voiced {len(eleven)}{med}."
+        if fell:
+            why: dict = {}
+            for r in fell:
+                why[r["fallback"]] = why.get(r["fallback"], 0) + 1
+            line += " Fell back to say for " + ", ".join(f"{n} ({k})" for k, n in why.items()) + "."
+        lines.append(line)
     for r in cuts[-5:]:
         ctx = []
         if r.get("aec_restart_s") is not None:
@@ -264,6 +281,18 @@ class SayRenderer:
             return None, 0.0, None
         secs, samples = wav_seconds(path)
         return (path, secs, samples) if secs > 0 else (None, 0.0, None)
+
+
+def make_renderer(voice: str, rate: int, folder: Optional[Path] = None) -> Callable:
+    """ElevenLabs when a key is configured (falling back to say per sentence), else say."""
+    say = SayRenderer(voice, rate, folder)
+    try:
+        from . import eleven
+        if eleven.engine() == "eleven":
+            return eleven.ElevenRenderer(say, say.folder)
+    except Exception:
+        pass
+    return say
 
 
 class AfPlayer:
@@ -358,7 +387,7 @@ class Speaker:
                  log: Optional[SpeechLog] = None, retry: Optional[bool] = None,
                  ctx: Callable[[], dict] = context):
         self.voice, self.rate = voice, rate
-        self.render = render or SayRenderer(voice, rate)
+        self.render = render or make_renderer(voice, rate)
         self.player = play or AfPlayer()
         self.direct = direct or (lambda text: say_direct(self.voice, self.rate, text))
         self.tap = tap or TapWatch
@@ -400,9 +429,10 @@ class Speaker:
                 if self.stopped:
                     break
                 try:
-                    item = (c, *self.render(c, i))
+                    res = tuple(self.render(c, i))
+                    item = (c, *res[:3], res[3] if len(res) > 3 else None)
                 except Exception:
-                    item = (c, None, 0.0, None)
+                    item = (c, None, 0.0, None, None)
                 if not put(item):
                     return
             put(None)
@@ -416,17 +446,22 @@ class Speaker:
                 continue
             if item is None or self.stopped:
                 break
-            chunk, path, secs, samples = item
-            cut = self._play_one(utter, i, chunk, path, secs, samples, result)
+            chunk, path, secs, samples, meta = item
+            cut = self._play_one(utter, i, chunk, path, secs, samples, result, meta=meta)
             if cut == "early_exit" and self.retry and not self.stopped and path is not None:
                 result["retried"] += 1
-                self._play_one(utter, i, chunk, path, secs, samples, result, retry=True)
+                self._play_one(utter, i, chunk, path, secs, samples, result, retry=True, meta=meta)
             i += 1
         return result
 
     def _play_one(self, utter: str, i: int, chunk: str, path: Optional[Path], secs: float,
-                  samples: Optional[np.ndarray], result: dict, retry: bool = False) -> Optional[str]:
+                  samples: Optional[np.ndarray], result: dict, retry: bool = False,
+                  meta: Optional[dict] = None) -> Optional[str]:
         rec = {"kind": "chunk", "utter": utter, "i": i, "text": chunk[:120], "chars": len(chunk)}
+        if meta:
+            rec.update(meta)
+            if meta.get("engine"):
+                result.setdefault("engines", []).append(meta["engine"])
         if retry:
             rec["retry"] = True
         if path is None:   # rendering failed: say it the old way so Jarvis still talks
@@ -479,4 +514,5 @@ def speech_test(voice: str = "Daniel", rate: int = 185, rounds: int = 3) -> str:
         print(f"round {r + 1}/{rounds} …", flush=True)
         sp.speak(SPEECH_TEST)
     new = log.recent(100000)[start:]
-    return summarize(new) + f"\nFull log: {LOG_PATH}"
+    from . import eleven
+    return summarize(new) + "\n" + eleven.Usage().summary(days=1) + f"\nFull log: {LOG_PATH}"

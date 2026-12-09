@@ -21,9 +21,11 @@ def echo_cancellation(action: str) -> str:
     return ears.set_echo_cancellation(action == "on")
 
 
-@tool("Report on Jarvis's own voice: how many recent sentences cut out (stopped early or went silent "
+@tool("Report on Jarvis's own voice: which engine is speaking (ElevenLabs or macOS say, and why it fell back), "
+      "ElevenLabs characters/credits used per day, how many recent sentences cut out (stopped early or went silent "
       "mid-sentence), when, and what was going on (Mac load, output device, echo-helper restarts). Use when the "
-      "user asks why Jarvis's audio cuts out or whether it has been cutting out.",
+      "user asks why Jarvis's audio cuts out, whether it has been cutting out, or how many ElevenLabs credits "
+      "Jarvis has used.",
       {"last": {"type": "integer", "description": "how many recent log lines to look at (default 300)"}}, required=[])
 def speech_report(last: int = 300) -> str:
     from .. import tts
@@ -34,4 +36,8 @@ def speech_report(last: int = 300) -> str:
     if events:
         text += "\nAudio events: " + "; ".join(f"{e['t']} {e.get('event')}" + (f" ({e['detail']})" if e.get("detail") else "")
                                              for e in events[-5:])
+    from .. import eleven
+    text += f"\nVoice engine: {eleven.engine()}" + (f" (voice {eleven.voice_id()}, {eleven.model_id()})"
+                                                    if eleven.engine() == "eleven" else " (macOS say)")
+    text += "\n" + eleven.Usage().summary()
     return text + f"\n(Log: {tts.LOG_PATH})"

@@ -140,6 +140,12 @@ def main() -> None:
         threading.Thread(target=open_dashboard, daemon=True).start()
 
     mouth = Mouth(voice=args.voice, enabled=not args.mute)
+    if not args.mute:
+        from . import eleven
+        if eleven.engine() == "eleven" and mouth.speaker is not None:
+            print(f"{DIM}Voice: ElevenLabs {eleven.voice_id()} ({eleven.model_id()}), falls back to say -v {args.voice}{RESET}")
+        else:
+            print(f"{DIM}Voice: macOS say -v {args.voice}{RESET}")
     ears = None
     if not args.text:
         from .voice import Ears

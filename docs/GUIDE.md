@@ -336,7 +336,46 @@ choose, and ignores everyone else (strangers don't even get a reply).
 
 ## Jarvis's voice (and when it cuts out)
 
-Jarvis speaks with macOS `say`. Until Dec 2026 each reply was one `say` call that synthesized the speech **while**
+### The ElevenLabs voice (Dec 9, 2026)
+
+With `ELEVENLABS_API_KEY` in `.env`, Jarvis speaks with ElevenLabs voice **`MwOamgNkhLHYg982V5m3`** (the one you
+picked on Dec 9) using the **`eleven_flash_v2_5`** model and the **streaming** endpoint (~0.5 s to first audio).
+It slots into the pipeline below: each sentence is fetched one ahead while the previous one plays, written to a WAV,
+and played with `afplay`, so the cut-out checks and the speech log work exactly as before.
+
+**It falls back to macOS `say` by itself, sentence by sentence, so Jarvis never goes silent:**
+
+| What happened | What Jarvis does |
+|---|---|
+| No network, DNS failure, no answer within 4 s, 5xx | `say` for that sentence, then ElevenLabs rests 60 s (30 s for 5xx) before trying again |
+| 429 (too many requests at once) | `say`, retry after 20 s |
+| Out of credits (`quota_exceeded`) or past `JARVIS_ELEVEN_DAILY_CHARS` | `say` for the rest of the day |
+| Bad key or missing permission (401/403) | `say` until Jarvis restarts (fix the key, then restart) |
+
+Each sentence in `data/speech.jsonl` now has `"engine": "eleven"` or `"say"` (with `"fallback": "<reason>"`), plus
+`first_audio_s` for ElevenLabs. **Credits:** characters sent, requests, fallbacks and the character cost ElevenLabs
+reports are added up per day in `data/elevenlabs_usage.json`. Ask *"how many ElevenLabs credits have you used?"*
+(the `speech_report` tool) or run `--speech-test`, which ends with today's usage. Flash v2.5 is billed per character
+(0.5 to 1 credit per character depending on your plan), so a typical 2-sentence reply is about 100 credits.
+
+The key only needs **Text to Speech** access. Jarvis never lists voices (your key has no `voices_read`, and it doesn't
+need it). HUD presentations (`python -m jarvis.hud.present <sheet>`) speak through the same voice.
+
+| Setting | Default | |
+|---|---|---|
+| `ELEVENLABS_API_KEY` | none | set → ElevenLabs is on |
+| `JARVIS_TTS_ENGINE` | `eleven` when a key is set | `say`: keep the macOS voice even with a key |
+| `JARVIS_VOICE_ID` | `MwOamgNkhLHYg982V5m3` | any voice ID from your ElevenLabs library |
+| `JARVIS_ELEVEN_MODEL` | `eleven_flash_v2_5` | e.g. `eleven_turbo_v2_5`, or `eleven_multilingual_v2` (nicer, slower, twice the credits) |
+| `JARVIS_ELEVEN_FORMAT` | `pcm_22050` | `pcm_16000` / `pcm_24000` |
+| `JARVIS_ELEVEN_DAILY_CHARS` | `0` (no cap) | e.g. `20000`: past that, `say` for the rest of the day |
+| `JARVIS_VOICE_SPEED` | normal | `0.7` to `1.2` |
+
+`JARVIS_VOICE` (default `Daniel`) is now only the **fallback** voice.
+
+### The pipeline
+
+Jarvis used to speak with macOS `say`. Until Dec 2026 each reply was one `say` call that synthesized the speech **while**
 playing it. When the Mac was busy (the Holo-Viewer's camera and body tracking, a screen recording, Whisper), the
 synthesizer could fall behind and the voice stuttered or dropped out mid-sentence, and nothing recorded it.
 
@@ -389,7 +428,7 @@ The startup log shows what's in use, e.g. `Speech: base.en (faster-whisper) on c
 |---|---|---|
 | `JARVIS_MODEL` | `claude-opus-5-5` | |
 | `JARVIS_EFFORT` | `low` | `medium`/`high` think harder but answer slower |
-| `JARVIS_VOICE` | `Daniel` | any voice from `say -v '?'`; download nicer ones in System Settings › Accessibility › Spoken Content |
+| `JARVIS_VOICE` | `Daniel` | the macOS fallback voice (any from `say -v '?'`); with `ELEVENLABS_API_KEY` set Jarvis speaks with ElevenLabs `JARVIS_VOICE_ID` (see Jarvis's voice) |
 | `JARVIS_WHISPER` | `base.en` | speech model: `small.en` is more accurate, `large-v3-turbo` most accurate but slower on CPU (see Speech recognition) |
 | `JARVIS_STT_BACKEND` | `faster-whisper` | `mlx`: MLX Whisper on the Apple GPU (needs `pip install mlx-whisper`; model `turbo` by default) |
 | `JARVIS_STT_DEVICE` | `cpu` | `mps`: try faster-whisper's experimental Apple GPU backend (falls back to CPU) |
