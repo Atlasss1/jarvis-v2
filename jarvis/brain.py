@@ -17,13 +17,14 @@ from claude_agent_sdk import (
     AssistantMessage,
     ClaudeAgentOptions,
     ClaudeSDKClient,
+    RateLimitEvent,
     ResultMessage,
     ToolUseBlock,
     create_sdk_mcp_server,
     tool,
 )
 
-from . import convo_memory, tools
+from . import convo_memory, limits, tools
 from .tools import memory, screen, vision
 
 MODEL = os.getenv("JARVIS_MODEL", "claude-opus-5-5")
@@ -167,7 +168,12 @@ class Brain:
 
     def ask(self, text: str, typed: bool = False, via: str = "") -> str:
         """Send what the user said (or typed) and return Jarvis's reply. Check is_quiet() on the reply.
-        via="discord": the message came from Discord, and the reply is shown there as text."""
+        via="discord": the message came from Discord, and the reply is shown there as text.
+        Raises limits.UsageLimit when the Claude usage limit is reached, or while Jarvis is paused for one
+        (no request is sent then: see limits.py)."""
+        until = limits.paused_until()
+        if until:
+            raise limits.UsageLimit("paused for the usage limit", until, fresh=False)
         if not self.client:
             self.connect()
         screen.begin_turn()  # fresh screen-control limits for each request
@@ -182,17 +188,30 @@ class Brain:
         context = "".join(f"[Earlier, on your own, you told the user: {n}]\n" for n in notes)
         mark = VIA.get(via, "") or (" (typed)" if typed else "")
         await self.client.query(f"{context}[{now}]{mark} {text}")
-        reply = ""
+        reply, limit_reset = "", None
         async for msg in self.client.receive_response():
-            if isinstance(msg, AssistantMessage):
+            if isinstance(msg, RateLimitEvent):
+                info = msg.rate_limit_info
+                if info.status == "rejected":  # the result that follows will be the limit error
+                    limit_reset = info.resets_at
+            elif isinstance(msg, AssistantMessage):
                 for block in msg.content:
                     if isinstance(block, ToolUseBlock):
                         self.on_tool(block.name.replace("mcp__jarvis__", ""), block.input)
             elif isinstance(msg, ResultMessage):
                 result = (msg.result or "").strip()
                 if msg.is_error:
+                    if is_limit(result, msg, limit_reset):
+                        raise limits.UsageLimit(result, limit_reset)
                     if "login" in result.lower() or "auth" in result.lower() or msg.api_error_status == 401:
                         raise NotSignedIn(result)
                     raise RuntimeError(result or ", ".join(msg.errors or []) or msg.subtype)
                 reply = result
+        limits.succeeded()
         return reply or "Done."
+
+
+def is_limit(result: str, msg: ResultMessage, limit_reset=None) -> bool:
+    """True if an error result is the subscription's usage limit (or a rate limit)."""
+    return bool(limit_reset) or limits.is_limit_error(
+        " ".join([result or ""] + list(msg.errors or [])), msg.api_error_status)

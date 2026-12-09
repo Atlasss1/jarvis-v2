@@ -38,7 +38,7 @@ load_dotenv(Path(__file__).resolve().parents[1] / ".env")
 
 from claude_agent_sdk import CLINotFoundError  # noqa: E402
 
-from . import address, convo_memory, tools  # noqa: E402
+from . import address, convo_memory, limits, tools  # noqa: E402
 from .brain import Brain, NotSignedIn, is_quiet  # noqa: E402
 from .auto import presence  # noqa: E402
 from .hud import bus  # noqa: E402
@@ -246,9 +246,14 @@ def main() -> None:
                     reply = brain.ask(text, typed=True, via="discord")
                 except NotSignedIn:
                     reply = "I'm not signed in to Claude on the Mac. At the Mac, run: .venv/bin/python -m jarvis --login"
+                except limits.UsageLimit as e:  # typed, so always answered: say when it'll work again
+                    until = limits.hit(e) if e.fresh else limits.paused_until()
+                    print(f"{YELLOW}Claude usage limit: {e.message or e}{RESET}")
+                    reply = limits.limit_reply(until, first=e.fresh)
                 except Exception as e:
                     print(f"{DIM}error: {e}{RESET}")
-                    reply = "Something went wrong reaching Claude. Details are in the terminal on the Mac."
+                    limits.log_error("error (discord)", f"{type(e).__name__}: {e}", f"message: {text[:200]}")
+                    reply = "Something went wrong reaching Claude. The details are in data/errors.log on the Mac."
                     brain.close()  # reconnects on the next request
                 finally:
                     tools.set_remote_turn(None)
@@ -322,9 +327,10 @@ def main() -> None:
             continue
 
         bus.set_state("thinking")
+        typed = inp.source != "voice"
         brain_lock.acquire()  # waits if a Discord request is being answered
         try:
-            reply = brain.ask(heard, typed=inp.source != "voice")
+            reply = brain.ask(heard, typed=typed)
         except NotSignedIn:
             print(f"{YELLOW}Not signed in. Run:  .venv/bin/python -m jarvis --login{RESET}")
             reply = "I'm not signed in to your Claude account yet. The command is in the terminal."
@@ -334,10 +340,29 @@ def main() -> None:
             print(f"{DIM}(interrupted){RESET}")
             brain.reset()
             continue
+        except limits.UsageLimit as e:
+            # Out of Claude usage: say so once with the reset time, then stay quiet (no request is even
+            # sent) unless he says "Jarvis" or types. The conversation is kept, so no reset.
+            if e.fresh:
+                print(f"{YELLOW}Claude usage limit: {e.message or e}{RESET}")
+            reply = limits.reply_for(e, heard, typed)
+            if not reply:
+                until = limits.paused_until()
+                note = f"out of Claude usage until {limits.say_time(until)}" if until else "out of Claude usage"
+                print(f"{DIM}jarvis: ({note}, staying quiet){RESET}\n")
+                bus.message("jarvis", f"(stayed quiet: {note})", kind="limit")
+                inp.fresh = False
+                bus.set_state("idle")
+                continue
         except Exception as e:
             print(f"{DIM}error: {e}{RESET}")
-            reply = "Something went wrong reaching Claude. Details are in the terminal."
-            brain.reset()
+            reply = limits.on_error(e, heard, typed)  # logged to data/errors.log; "" = don't repeat it aloud
+            brain.close()  # reconnects on the next request (reconnecting here could raise and end the loop)
+            if not reply:
+                bus.message("jarvis", "(stayed quiet: Claude failed again; see data/errors.log)", kind="error")
+                inp.fresh = False
+                bus.set_state("idle")
+                continue
         finally:
             brain_lock.release()
         if is_quiet(reply):  # that wasn't meant for Jarvis (someone else, the TV…): say nothing, keep listening

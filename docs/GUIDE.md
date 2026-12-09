@@ -37,6 +37,18 @@ The full command is always shown in the terminal. In typing mode it's terminal/d
 (you talking to someone or the dog, another person, the TV) and say nothing. The terminal shows
 `(not for me, staying quiet)`. Typed messages always get an answer. `JARVIS_STAY_QUIET=off` makes him answer everything again.
 
+**When Claude can't answer.** Jarvis runs on your Claude subscription, so the voice chat, the background jobs and night
+shift all draw on the same usage limit. When it's used up, Jarvis says so **once**, with the reset time ("I've hit the
+Claude usage limit, so I can't think until 5:50 PM…"), then pauses until that time:
+- It doesn't send anything to Claude, so room chatter gets silence. The dashboard shows `(stayed quiet: out of Claude usage until 5:50 PM)`.
+- If a phrase has "Jarvis" in it, or you type, you get a short "I'm still out of Claude usage until 5:50 PM."
+- Background jobs are skipped, and night shift waits. If the limit stops an overnight shift, it starts again after the reset, on the same branch.
+- After the reset time it simply tries again.
+
+Other errors are spoken the first time only. For the next 10 minutes they're repeated only if you say "Jarvis" or type.
+Every error, with Claude's full message, goes to `data/errors.log`. (Before this, on Dec 6 Jarvis said "Something went wrong
+reaching Claude" 41 times in two hours, mostly to room chatter, during a usage limit.)
+
 On first run, macOS will ask your terminal for **Microphone** access, and later for **Automation** access (Calendar, Reminders, System Events) when Jarvis first uses those apps. Approve them in the dialogs or under System Settings › Privacy & Security.
 
 ## Dashboard (`--hud`)
@@ -407,6 +419,7 @@ The startup log shows what's in use, e.g. `Speech: base.en (faster-whisper) on c
 | `JARVIS_DISCORD_AWAY_SECONDS` | `300` | Mac idle this long counts as away |
 | `JARVIS_DISCORD_APPROVAL_SECONDS` | `300` | an approval in Discord with no answer by then is declined |
 | `JARVIS_DISCORD_CAMERA` | `off` | `on` lets requests sent from Discord use the webcam |
+| `JARVIS_ERROR_LOG` | `on` | `off`: don't write Claude errors and usage-limit pauses to `data/errors.log` |
 
 ## Layout
 
@@ -423,6 +436,7 @@ jarvis/
                visuals.py + static/visuals.js (HUD visuals), sheets/ (scripted explainers), present.py
   auto/        scheduler, briefing/alerts/email/routines, night shift, presence detection
   login.py     start-at-login LaunchAgent
+  limits.py    usage limits and errors: pause until the reset, say it once, log to data/errors.log
   convo_memory.py  notes on past conversations (written on quit/startup), loaded into the system prompt
   discord_bridge.py  the Discord bot: owner-only messages in, text replies and DMs out, approvals in Discord
 ```
