@@ -268,6 +268,7 @@ def main() -> None:
                                            idle_seconds=presence.idle_seconds)
     if remote:
         bus.on_announce(remote.notify)  # night shift done, routines, alerts: DMed while you're away
+        bus.on_owner_message(remote.send)  # messages you asked for (e.g. night shift results): always DMed
 
     def deliver() -> None:
         """Say queued announcements (briefing, alerts, routine results) and let the brain know about them."""

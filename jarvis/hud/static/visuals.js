@@ -163,6 +163,9 @@
         try { const svg = await renderMermaid(v.content); body.innerHTML = ""; insertSvg(body, svg); }
         catch (e) { body.innerHTML = `<pre class="vis-src">${esc(v.content)}</pre>`; }
         break;
+      case "emg":
+        emgMount(body, v, token);
+        break;
       case "image": {
         const img = new Image();
         img.alt = v.title || "";
@@ -171,6 +174,87 @@
         break;
       }
     }
+  }
+
+  // ------------------------------------------------ live EMG (hud/emg_live.py streams {"type":"emg"} 25x/s)
+  const EMG_KEEP = 250;            // 10 s of history at 25 Hz
+  let emgUi = null;
+
+  function emgMount(body, v, token) {
+    body.innerHTML = `<div class="emg">
+      <div class="emg-top"><div class="emg-big"><b>0</b><small>% EFFORT</small></div>
+        <div class="emg-assist"><span>VIRTUAL ASSIST</span><b>0.0 Nm</b><i></i><small>0 lb at the hand</small></div></div>
+      <canvas width="1600" height="520"></canvas>
+      <div class="emg-banner"></div>
+      <div class="emg-foot"><span class="emg-sig">SIGNAL —</span><span class="emg-cal">REST — · MAX —</span><span class="emg-keys">R rest · M max · T target${v.content && v.content.sim ? " · SPACE/1-9 flex · X pad off · U unplug" : ""}</span></div></div>`;
+    emgUi = { body, token, sim: !!(v.content && v.content.sim), hist: [], last: null, flexKey: null };
+  }
+
+  function emgPost(c, arg) {
+    if (!emgUi) return;
+    fetch("/api/emg", { method: "POST", headers: { "Content-Type": "application/json", "X-Jarvis-Token": emgUi.token || "" },
+      body: JSON.stringify({ c, arg: arg == null ? "" : String(arg) }) }).catch(() => {});
+  }
+
+  function emg(ev) {
+    if (!emgUi || !emgUi.body.isConnected) { emgUi = null; return; }
+    const u = emgUi, q = (s) => u.body.querySelector(s);
+    u.last = ev;
+    u.hist.push(ev.state === "OK" ? ev.pct : (ev.state === "UNCALIBRATED" ? Math.min(100, ev.v / 40.95) : null));
+    if (u.hist.length > EMG_KEEP) u.hist.shift();
+    const bad = ev.state === "SIGNAL LOST" || ev.state === "NO DATA";
+    q(".emg-big b").textContent = ev.state === "OK" ? Math.round(ev.pct) : (bad ? "—" : "··");
+    q(".emg-assist b").textContent = `${ev.assist.toFixed(1)} Nm`;
+    q(".emg-assist small").textContent = `${ev.lb.toFixed(1)} lb at the hand`;
+    q(".emg-assist i").style.setProperty("--a", Math.min(1, ev.assist / 18));
+    const banner = q(".emg-banner");
+    let text = "";
+    if (bad) text = `${ev.state} · ASSIST 0`;
+    else if (ev.calibrating) text = `CALIBRATING ${ev.calibrating.toUpperCase()} · ${ev.calibrating === "rest" ? "RELAX" : "FLEX HARD"} · ${Math.ceil(ev.cal_left)}`;
+    else if (ev.state === "UNCALIBRATED") text = ev.detail.toUpperCase();
+    banner.textContent = text;
+    banner.className = "emg-banner" + (text ? " on" : "") + (bad ? " bad" : "");
+    q(".emg-sig").textContent = `SIGNAL ${Math.round(ev.v)}`;
+    q(".emg-cal").textContent = `REST ${ev.rest == null ? "—" : Math.round(ev.rest)} · MAX ${ev.max == null ? "—" : Math.round(ev.max)}${ev.target ? ` · TARGET ${ev.target}%` : ""}`;
+    emgDraw(u, bad);
+  }
+
+  function emgDraw(u, bad) {
+    const c = u.body.querySelector("canvas"), g = c.getContext && c.getContext("2d");
+    if (!g) return;
+    const W = c.width, H = c.height, pad = 8, y = (p) => H - pad - (p / 100) * (H - 2 * pad);
+    g.clearRect(0, 0, W, H);
+    g.strokeStyle = "rgba(70,217,255,.12)"; g.lineWidth = 1;
+    for (const p of [0, 10, 25, 50, 75, 100]) { g.beginPath(); g.moveTo(0, y(p)); g.lineTo(W, y(p)); g.stroke(); }
+    g.fillStyle = "rgba(70,217,255,.05)"; g.fillRect(0, y(10), W, y(0) - y(10));          // dead band
+    const t = u.last && u.last.target;
+    if (t) { g.setLineDash([14, 10]); g.strokeStyle = "rgba(120,255,200,.8)"; g.lineWidth = 3;
+             g.beginPath(); g.moveTo(0, y(t)); g.lineTo(W, y(t)); g.stroke(); g.setLineDash([]); }
+    const color = bad ? "255,80,90" : "70,217,255";
+    g.lineWidth = 4; g.strokeStyle = `rgba(${color},1)`; g.shadowColor = `rgba(${color},.8)`; g.shadowBlur = 18;
+    g.beginPath();
+    let pen = false;
+    u.hist.forEach((p, i) => {
+      const x = W - (u.hist.length - 1 - i) * (W / (EMG_KEEP - 1));
+      if (p == null) { pen = false; return; }
+      pen ? g.lineTo(x, y(p)) : g.moveTo(x, y(p)); pen = true;
+    });
+    g.stroke(); g.shadowBlur = 0;
+  }
+
+  if (typeof document !== "undefined") {
+    const SIM_LEVELS = { 1: .1, 2: .2, 3: .3, 4: .4, 5: .5, 6: .6, 7: .7, 8: .8, 9: 1 };
+    document.addEventListener("keydown", (e) => {
+      if (!emgUi || e.repeat || e.target.closest?.("input,textarea")) return;
+      const k = e.key.toLowerCase();
+      if (k === "r") emgPost("rest"); else if (k === "m") emgPost("max"); else if (k === "t") emgPost("target");
+      else if (emgUi.sim && k === "x") emgPost("sim_fault", "pull");
+      else if (emgUi.sim && k === "u") emgPost("sim_fault", "unplug");
+      else if (emgUi.sim && (k === " " || SIM_LEVELS[k])) { emgUi.flexKey = k; emgPost("sim_flex", k === " " ? 1 : SIM_LEVELS[k]); e.preventDefault(); }
+    });
+    document.addEventListener("keyup", (e) => {
+      if (emgUi && emgUi.sim && e.key.toLowerCase() === emgUi.flexKey) { emgUi.flexKey = null; emgPost("sim_flex", 0); }
+    });
   }
 
   function hide(stage) {
@@ -202,5 +286,5 @@
     });
   }
 
-  root.HudVisuals = { show, buildChart, niceMax, esc };
+  root.HudVisuals = { show, emg, buildChart, niceMax, esc };
 })(typeof window !== "undefined" ? window : globalThis);

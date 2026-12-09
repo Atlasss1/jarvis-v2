@@ -116,7 +116,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self._host_ok() or not self._token_ok(self.headers.get("X-Jarvis-Token", "")):
             return self._send(403, b"forbidden")
-        if self.path not in ("/api/command", "/api/approve", "/api/screen-stop"):
+        if self.path not in ("/api/command", "/api/approve", "/api/screen-stop", "/api/emg"):
             return self._send(404, b"not found")
         try:
             length = min(int(self.headers.get("Content-Length", 0)), 10_000)
@@ -128,6 +128,10 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/api/screen-stop":
             bus.request_screen_stop()
             return self._send(204)
+        if self.path == "/api/emg":  # keys on the live EMG panel (hud/emg_live.py)
+            from . import emg_live
+            ok = emg_live.command(str(body.get("c", ""))[:20], str(body.get("arg", ""))[:10])
+            return self._send(204 if ok else 409)
         if self.path == "/api/approve":
             ok = bus.answer(str(body.get("id", "")), body.get("ok") is True)
             return self._send(204 if ok else 409)

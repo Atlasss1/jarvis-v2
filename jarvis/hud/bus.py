@@ -27,6 +27,7 @@ class Bus:
         self.current_visual: Optional[dict] = None  # the HUD visual on stage, if any (see hud/visuals.py)
         self._screen_stop = False
         self._announce_hooks: List = []  # e.g. the Discord bridge: DM announcements while you're away
+        self._owner_hooks: List = []  # deliver a message straight to the owner (Discord DM), away or not
 
     # ----- publishing -----
     def _send(self, event: dict) -> None:
@@ -62,6 +63,11 @@ class Bus:
         self.panels[name] = data
         self._send({"type": "panel", "name": name, "data": data})
 
+    def stream(self, event: dict) -> None:
+        """A live high-rate event (e.g. {"type": "emg", ...} 25x a second): sent to open pages only, never stored."""
+        if self._subs:
+            self._send(event)
+
     def visual(self, data: Optional[dict]) -> None:
         """Put a visual on the HUD's stage (None clears it). See hud/visuals.py for the shapes."""
         self.current_visual = data
@@ -82,6 +88,23 @@ class Bus:
     def on_announce(self, fn) -> None:
         """Call fn(text, kind) for every announcement (spoken or quiet)."""
         self._announce_hooks.append(fn)
+
+    def message_owner(self, text: str) -> bool:
+        """Send a message straight to the owner (e.g. a Discord DM), whether or not they're away.
+        True if some hook delivered it. It also shows on the HUD. Used for things the user asked to be
+        messaged about, like a night shift task's results."""
+        self.message("jarvis", text, kind="owner_message")
+        sent = False
+        for fn in list(self._owner_hooks):
+            try:
+                sent = bool(fn(text)) or sent
+            except Exception:  # a broken hook must never take Jarvis down
+                pass
+        return sent
+
+    def on_owner_message(self, fn) -> None:
+        """Call fn(text) -> bool for each message_owner()."""
+        self._owner_hooks.append(fn)
 
     def has_announcement(self) -> bool:
         return not self.announcements.empty()
