@@ -42,6 +42,8 @@ class SystemAudioAEC:
         self._started = threading.Event()
         self._thread: Optional[threading.Thread] = None
         self.last_block_at = 0.0
+        self.last_restart_at = 0.0   # when the helper last restarted (device change); tts.py logs it
+        self.restarts = 0
 
     # ------------------------------------------------------------------ control
     def start(self, timeout: float = 30) -> bool:
@@ -128,6 +130,7 @@ class SystemAudioAEC:
                 self._started.set()
             elif ev == "warning":
                 self.warnings.append(msg.get("message", ""))
+                _log_event("aec_warning", msg.get("message", ""))
                 print(f"\033[33m{msg.get('message')}\033[0m", flush=True)
 
     def _run(self) -> None:
@@ -155,10 +158,15 @@ class SystemAudioAEC:
                 break
             if code == 3 and restarts < 5:  # the default mic or speakers changed: rebuild on the new ones
                 restarts += 1
+                self.restarts += 1
+                self.last_restart_at = time.time()
+                print(f"\033[2m(echo cancellation: audio devices changed, restarting the helper)\033[0m", flush=True)
+                _log_event("aec_restart", "default mic or speakers changed")
                 self.aec = EchoCanceller(rate=RATE, suppress=self.suppress)
                 time.sleep(0.5)
                 continue
             self.error = self.error or f"The audio helper stopped (exit code {code})."
+            _log_event("aec_stopped", self.error)
             break
         self.running = False
         self._started.set()
@@ -180,6 +188,15 @@ class SystemAudioAEC:
                 "linear_erle_db": round(s["erle_db"], 1), "delay_ms": round(s["delay_ms"]),
                 "residual_leak": round(s["leak"], 3), "mic_device": self.info.get("mic", "?"),
                 "output_device": self.info.get("output", "?")}
+
+
+def _log_event(event: str, detail: str = "") -> None:
+    """Note audio-device events in data/speech.jsonl, so a cut-out can be matched to them later."""
+    try:
+        from .tts import SpeechLog
+        SpeechLog().write({"kind": "event", "event": event, "detail": detail[:200]})
+    except Exception:
+        pass
 
 
 def enabled_in_env() -> bool:

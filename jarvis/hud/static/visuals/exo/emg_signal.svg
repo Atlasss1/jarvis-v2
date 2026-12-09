@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 400" font-family="Chakra Petch, Avenir Next Condensed, sans-serif">
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#46d9ff"/></marker>
+  </defs>
+  <g fill="none" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+    <!-- panel frames -->
+    <rect x="30" y="60" width="240" height="190" rx="8" stroke="#2a8fb0"/>
+    <rect x="310" y="60" width="240" height="190" rx="8" stroke="#2a8fb0"/>
+    <rect x="590" y="60" width="240" height="190" rx="8" stroke="#46d9ff"/>
+    <!-- zero lines -->
+    <path d="M45 155 H255 M325 215 H535 M605 215 H815" stroke="#6d8a9a" stroke-opacity=".5" stroke-dasharray="4 6"/>
+    <!-- 1 raw EMG: quiet, burst, quiet -->
+    <path d="M45 155 l10 -3 l8 5 l8 -4 l8 3 l7 -38 l6 70 l6 -84 l6 92 l6 -70 l6 58 l6 -80 l6 86 l6 -64 l6 50 l6 -72 l6 60 l6 -40 l6 30 l8 -8 l8 6 l8 -4 l10 3 l10 -2 l10 2 l10 -1" stroke="#6ef2c4"/>
+    <!-- 2 rectified: everything flipped above zero -->
+    <path d="M325 215 l10 -3 l8 -2 l8 -4 l8 -3 l7 -38 l6 30 l6 -52 l6 48 l6 -40 l6 34 l6 -46 l6 40 l6 -34 l6 28 l6 -38 l6 32 l6 -22 l6 18 l8 -6 l8 4 l8 -3 l10 3 l10 -2 l10 2 l10 -1" stroke="#6ef2c4"/>
+    <!-- 3 envelope: smooth hill -->
+    <path d="M605 213 C650 213 660 212 672 200 C690 160 700 112 730 112 C760 112 768 170 790 204 C800 212 808 213 815 213" stroke="#46d9ff" stroke-width="4"/>
+    <!-- arrows between panels -->
+    <path d="M272 155 H303" stroke="#46d9ff" marker-end="url(#arr)"/>
+    <path d="M552 155 H583" stroke="#46d9ff" marker-end="url(#arr)"/>
+  </g>
+  <g text-anchor="middle" letter-spacing="2">
+    <text x="150" y="45" font-size="18" fill="#d3ecf7">1 · RAW EMG</text>
+    <text x="430" y="45" font-size="18" fill="#d3ecf7">2 · RECTIFIED</text>
+    <text x="710" y="45" font-size="18" fill="#46d9ff">3 · ENVELOPE</text>
+  </g>
+  <g text-anchor="middle" fill="#6d8a9a" font-size="13" font-family="IBM Plex Mono, Menlo, monospace">
+    <text x="150" y="276">millivolts, + and −</text>
+    <text x="150" y="294">thousands of fibers firing</text>
+    <text x="430" y="276">flip the negatives up</text>
+    <text x="430" y="294">so it's all "effort"</text>
+    <text x="710" y="276">smooth it out</text>
+    <text x="710" y="294">0 - 3.3 V → ESP32</text>
+  </g>
+  <text x="430" y="360" fill="#46d9ff" font-size="19" text-anchor="middle" letter-spacing="3">THE MYOWARE DOES ALL THREE · JARVIS READS STEP 3</text>
+</svg>

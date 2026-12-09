@@ -241,8 +241,15 @@ def _rms(x: np.ndarray) -> float:
 
 
 class Mouth:
+    """Jarvis's voice. Speech is rendered sentence by sentence and played with afplay, with every
+    sentence checked for cut-outs and logged to data/speech.jsonl (see tts.py).
+    JARVIS_TTS_PLAYBACK=direct goes back to one plain `say` per reply."""
+
     def __init__(self, voice: str = "Daniel", rate: int = 185, enabled: bool = True):
+        from . import tts
         self.voice, self.rate, self.enabled = voice, rate, enabled
+        self.mode = tts.playback_mode()
+        self.speaker = tts.Speaker(voice, rate) if self.mode == "render" else None
 
     def say(self, text: str) -> None:
         if not self.enabled or not text:
@@ -252,8 +259,13 @@ class Mouth:
             previous = bus.state
             bus.set_state("speaking")
             try:
-                subprocess.run(["say", "-v", self.voice, "-r", str(self.rate), clean], check=False)
+                if self.speaker is not None:
+                    self.speaker.speak(clean)
+                else:
+                    subprocess.run(["say", "-v", self.voice, "-r", str(self.rate), clean], check=False)
             except KeyboardInterrupt:
+                if self.speaker is not None:
+                    self.speaker.stop()
                 subprocess.run(["killall", "say"], capture_output=True)
             finally:
                 bus.set_state(previous if previous != "speaking" else "idle")

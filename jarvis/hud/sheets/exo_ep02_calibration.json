@@ -1,0 +1,23 @@
+{
+  "title": "Ep. 2 · calibration and what the motor will do",
+  "about": "Night Shift Labs Episode 2, segment 3 at ~4:40, before the calibration take and the 'what the motor would do' beat. Same 18 Nm cap and dead band as README section 2 and exo_build_overview.",
+  "beats": [
+    {
+      "visual": {"kind": "bullets", "title": "Calibration",
+                 "content": ["1 · Relax completely, 3 s → your zero",
+                             "2 · Flex as hard as you can, 3 s → your 100%",
+                             "3 · Everything in between → 0 to 100%",
+                             "Under ~10% counts as rest"],
+                 "caption": "Every person, every pad placement, every day is different, so this runs at the start of each session."},
+      "say": "Before your signal means anything, I need two numbers from you, sir. Relax completely, and that's zero. Flex as hard as you can, and that's one hundred percent. Everything in between is how hard you're trying."
+    },
+    {
+      "visual": {"kind": "chart", "title": "What the motor will do with it",
+                 "content": {"type": "line", "labels": ["0%", "10%", "20%", "40%", "60%", "80%", "100%"],
+                             "series": [{"name": "Assist torque", "values": [0, 0, 2, 6, 10, 14, 18]}],
+                             "unit": "Nm", "y_label": "Assist"},
+                 "caption": "A dead band at rest, then proportional, up to the 18 Nm cap (about +12 lb at the hand)."},
+      "say": "Under about ten percent, nothing, so a twitch never moves your arm. Above that, the harder you flex, the more it helps, up to the eighteen newton-meter cap. There's no motor yet, so today I'll show you what it would have done."
+    }
+  ]
+}

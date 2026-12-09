@@ -80,6 +80,7 @@ While Jarvis explains something visual, it can put a holographic panel over the 
 **Sheets included:**
 - **`exo_explainer`** (7 beats, about 60 s): the Mark I segment from the exoskeleton README §12. Title, then the EMG flow diagram, the elbow-assist diagram, a torque chart, the safety card, the gym-test diagram and a closing title.
 - **`exo_build_overview`** (4 beats): the priority-1 order list, the wiring and kill-chain diagram, the proportional-control chart and the Holo-Viewer concept render.
+- **Night Shift Labs Episode 2 (the nervous system)**, five short segments, one per spot where Jarvis talks in the episode (plan: `~/jarvis-nightshift/projects/exoskeleton/EPISODE_02_PLAN.md`): `exo_ep02_parts` (status report, ~19 s), `exo_ep02_how_emg` (EMG signal stages + battery-only wiring, ~40 s), `exo_ep02_calibration` (rest/max + what the motor will do, ~31 s), `exo_ep02_failsafe` (play it right after the pad-pull take, ~23 s), `exo_ep02_outro` (next: the muscle, ~15 s).
 
 **To make your own:** copy a sheet, put SVGs or images in `static/visuals/`, and run `python -m unittest tests.test_visuals`. It checks every sheet and file.
 
@@ -317,6 +318,35 @@ choose, and ignores everyone else (strangers don't even get a reply).
   - **A rejected token** (or the missing intent) stops the bridge with a message instead of retrying.
   - **Network drops** reconnect by themselves, with backoff.
 
+## Jarvis's voice (and when it cuts out)
+
+Jarvis speaks with macOS `say`. Until Dec 2026 each reply was one `say` call that synthesized the speech **while**
+playing it. When the Mac was busy (the Holo-Viewer's camera and body tracking, a screen recording, Whisper), the
+synthesizer could fall behind and the voice stuttered or dropped out mid-sentence, and nothing recorded it.
+
+Now each reply is split into sentences. Each sentence is rendered to a WAV with `say -o`, one sentence ahead, and played
+with `afplay`. Playback can't run out of audio, because the next sentence is already finished before it starts.
+Every sentence is checked and logged to `data/speech.jsonl`:
+
+- **Stopped early:** `afplay` ended well before the sentence's length (killed, or a device error). It's logged as
+  `"cut": "early_exit"` and the sentence is played once more.
+- **Went silent:** with echo cancellation on, the audio helper hears everything the Mac plays. If it hears nothing
+  for 0.4 s or more while the sentence should be audible, that's logged as `"cut": "dropout"`. That means the sound
+  dropped below Jarvis, at the device level.
+- **Context:** Mac load, the output device, and whether the echo helper restarted (default mic or speakers
+  changed). Helper restarts and warnings are logged as events too.
+
+If rendering fails (an unusual voice, say), that sentence falls back to plain `say` and is logged as `"mode": "direct"`.
+
+**Check it:** run `.venv/bin/python -m jarvis --speech-test` (add `--echo-cancel` to watch the tap too). It speaks
+a test paragraph 3 times and prints what was cut. Open the Holo-Viewer or start a screen recording while it runs to
+reproduce the old conditions. You can also ask Jarvis "has your voice been cutting out?" (the `speech_report` tool).
+
+| Setting | Default | |
+|---|---|---|
+| `JARVIS_TTS_PLAYBACK` | `render` | `direct`: the old one-shot `say` (no cut-out checks) |
+| `JARVIS_SPEECH_RETRY` | `on` | `off`: don't replay a sentence that stopped early |
+
 ## Speech recognition
 
 Jarvis transcribes locally with Whisper (`faster-whisper`, model `base.en` unless `JARVIS_WHISPER` says otherwise).
@@ -361,6 +391,8 @@ The startup log shows what's in use, e.g. `Speech: base.en (faster-whisper) on c
 | `JARVIS_SCREEN_CONTROL` | `off` | `on` lets Jarvis see the screen and, with your approval, click and type (see Screen control) |
 | `JARVIS_VISUAL_DIRS` | none | extra folders (colon-separated) the HUD may show images from |
 | `JARVIS_SCREEN_APPS` | any app not off limits | comma-separated app names screen control may drive, e.g. `Safari,Google Chrome` |
+| `JARVIS_TTS_PLAYBACK` | `render` | `direct`: one plain `say` per reply, like before Dec 2026 (see Jarvis's voice) |
+| `JARVIS_SPEECH_RETRY` | `on` | `off`: don't replay a sentence whose playback stopped early |
 | `JARVIS_VOICE_APPROVAL` | `on` | `off`: approvals only from the terminal or dashboard, not by voice |
 | `JARVIS_STAY_QUIET` | `on` | `off`: answer everything the mic hears, even if it doesn't sound like it's for Jarvis |
 | `JARVIS_CONVO_MEMORY` | `on` | `off`: don't summarize conversations or load them on startup (see Conversation memory) |
